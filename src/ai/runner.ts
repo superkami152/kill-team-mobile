@@ -14,6 +14,7 @@ import { gambitToAct, whoActivates } from '../core/phases.ts';
 import { reduce } from '../core/reducer.ts';
 import { SeededRng } from '../core/rng.ts';
 import { aliveOperatives } from '../core/state.ts';
+import { applyLoadouts } from '../teams/selection.ts';
 import type { GameState, KillzoneMap, PlayerId } from '../core/types.ts';
 import { otherPlayer } from '../core/types.ts';
 import { resetAiCaches } from './caches.ts';
@@ -90,7 +91,10 @@ export function playGame(opts: PlayGameOptions): GameResult {
   dispatch({ t: 'ChooseDropZone', player: chooser, zone: chooser });
   for (const player of ['p1', 'p2'] as PlayerId[]) {
     const spec = opts.rosters[player];
-    dispatch({ t: 'SelectRoster', player, teamId: spec.teamId, operatives: spec.operatives });
+    if (dispatch({ t: 'SelectRoster', player, teamId: spec.teamId, operatives: spec.operatives })) {
+      // The reducer keeps no loadout of its own; the UI records it the same way (Setup.tsx).
+      applyLoadouts(state, state.teams[player].operativeIds, spec.operatives.map((o) => o.weapons ?? []));
+    }
     if (spec.equipment && spec.equipment.length > 0) dispatch({ t: 'SelectEquipment', player, equipment: spec.equipment });
     if (spec.tacOpId) dispatch({ t: 'SelectTacOp', player, tacOpId: spec.tacOpId });
   }
@@ -188,7 +192,7 @@ export function actorFor(state: GameState): PlayerId | null {
  * Flow intents: the per-turning-point initiative roll-off and the phase steps that are not a
  * player decision. Returns false when there was nothing to do.
  */
-function flowIntent(
+export function flowIntent(
   state: GameState,
   initiativeRolled: Set<number>,
   dispatch: (intent: Intent) => boolean,

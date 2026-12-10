@@ -23,7 +23,8 @@
     "maps:doors:check": "python3 tools/maps/derive_doors.py --check && python3 tools/maps/test_doors.py",
     "teams:scrape": "python3 tools/teams/scrape_wahapedia.py",
     "teams:normalise": "python3 tools/teams/normalise.py",
-    "soak": "vitest run tests/soak --reporter=basic"
+    "soak": "vitest run tests/soak --reporter=basic",
+    "headless": "vite-node src/headless/main.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",
@@ -35,6 +36,7 @@
     "jsdom": "^25.0.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
+    "vite-node": "2.1.9",
     "vitest": "^2.1.8"
   },
   "dependencies": {
