@@ -1566,3 +1566,60 @@ details.disclosure pre {
   margin-left: var(--s2);
   text-decoration: underline;
 }
+
+/* =========================================================================
+   Roster builder: tap a row for its datacard; weapon choices still owed.
+   ========================================================================= */
+
+/* The row body is a button (it opens the datacard) but must keep the row's fixed geometry. */
+.entry-main.entry-open {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  text-align: left;
+  font-weight: inherit;
+}
+.entry-main.entry-open:hover .entry-name,
+.entry-main.entry-open:focus-visible .entry-name {
+  text-decoration: underline;
+}
+.entry-card {
+  font-weight: 450;
+  color: var(--ink-3);
+}
+.entry-chevron {
+  color: var(--ink-3);
+}
+.op-chip.needs-choice {
+  border-color: var(--warn);
+}
+.op-chip.needs-choice .op-sub {
+  color: var(--warn);
+}
+.op-chip.default-choice .op-sub {
+  color: var(--accent);
+}
+.datacard-sheet {
+  z-index: 60;
+}
+.datacard-keywords {
+  margin: var(--s2) 0 var(--s3);
+  font-size: var(--t-xs);
+}
+.datacard-list {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+}
+.datacard-rule + .datacard-rule {
+  margin-top: var(--s3);
+}
+.datacard-rule .rule-text {
+  white-space: pre-wrap;
+  line-height: var(--lh);
+  margin: 4px 0 0;
+}

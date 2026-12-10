@@ -334,3 +334,64 @@ export function warningsFor(data: TeamData): RosterWarning[] {
     ),
   ];
 }
+
+/**
+ * The rows the catalogue shows. Teams that print their leader as one entry of the same list
+ * ("5 DEATHWATCH operatives selected from the following list: WATCH SERGEANT, AEGIS, …") also
+ * carry it as a separate leader entry, so the same operative appeared twice. The list row is
+ * enough: the validator counts a leader picked from the list as the leader.
+ */
+export function catalogueRows(data: TeamData): EntryRow[] {
+  const rows = entryRows(data);
+  if (data.selection.leader?.inList !== true) return rows;
+  const nLeader = data.selection.leaderList.length;
+  const listCards = new Set(data.selection.list.map((e) => e.datacardId));
+  return rows.filter((r) => r.index >= nLeader || !listCards.has(r.entry.datacardId));
+}
+
+/** The visible catalogue row a pick belongs to (a hidden leader row maps to its list twin). */
+export function catalogueRowFor(data: TeamData, pick: RosterPickIn): EntryRow | undefined {
+  const row = rowFor(data, pick);
+  if (!row) return undefined;
+  const visible = catalogueRows(data);
+  return visible.find((r) => r.index === row.index) ?? visible.find((r) => r.entry.datacardId === row.entry.datacardId);
+}
+
+/** True when this pick still owes a weapon choice its entry offers. */
+export function needsLoadoutChoice(entry: SelectionEntry, pick: RosterPickIn): boolean {
+  const chosen = new Set(pick.loadoutIds ?? []);
+  return choiceGroups(entry).some((g) => !g.choices.some((c) => chosen.has(c.id)));
+}
+
+/** True when an entry offers weapon choices and this pick still has the defaults. */
+export function usesDefaultLoadout(entry: SelectionEntry, pick: RosterPickIn): boolean {
+  if (choiceGroups(entry).length === 0) return false;
+  const def = [...defaultLoadoutIds(entry)].sort().join('|');
+  const mine = [...(pick.loadoutIds ?? [])].sort().join('|');
+  return def === mine && (pick.weapons ?? []).length === 0;
+}
+
+/**
+ * A short label that tells apart entries sharing a role ("GUNNER with flamer…" and "GUNNER with
+ * meltagun…" are both "Gunner"): the weapons only that entry carries, else its printed text.
+ * Empty for a role that appears once.
+ */
+export function variantLabels(rows: EntryRow[]): Map<number, string> {
+  const byRole = new Map<string, EntryRow[]>();
+  for (const r of rows) byRole.set(r.entry.role, [...(byRole.get(r.entry.role) ?? []), r]);
+  const out = new Map<number, string>();
+  for (const group of byRole.values()) {
+    if (group.length < 2) continue;
+    const weaponsOf = (r: EntryRow) => [...(r.entry.fixedWeapons ?? []), ...(r.entry.alwaysWeapons ?? [])];
+    const common = new Set(weaponsOf(group[0]!).filter((w) => group.every((r) => weaponsOf(r).includes(w))));
+    for (const r of group) {
+      const own = weaponsOf(r).filter((w) => !common.has(w));
+      const label =
+        own.length > 0
+          ? own.join(', ')
+          : r.entry.rawText.replace(new RegExp(`^${r.entry.role}\\s*(with)?\\s*`, 'i'), '').replace(/\*+$/, '').trim();
+      if (label) out.set(r.index, label);
+    }
+  }
+  return out;
+}

@@ -28,11 +28,17 @@
 import { useRef, useState } from 'preact/hooks';
 import { validateRosterFor, type RosterPickIn } from '../../teams/selection.ts';
 import { OperativeCard, costLabel } from './OperativeCard.tsx';
+import { DatacardSheet } from './DatacardSheet.tsx';
 import {
   addability,
   asTeamData,
   blockingErrors,
-  entryRows,
+  catalogueRowFor,
+  catalogueRows,
+  choiceGroups,
+  needsLoadoutChoice,
+  usesDefaultLoadout,
+  variantLabels,
   pickFor,
   rowFor,
   supportProblems,
@@ -84,6 +90,8 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
   const [search, setSearch] = useState('');
   const [io, setIo] = useState<{ text: string; note?: string; error?: string }>({ text: '' });
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  /** The catalogue entry whose full datacard is open (by row index). */
+  const [cardIndex, setCardIndex] = useState<number | null>(null);
 
   const team = teams.find((t) => t.id === teamId);
   const data = team ? asTeamData(team) : null;
@@ -119,7 +127,9 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
   }
 
   // ---- builder ----------------------------------------------------------
-  const rows = entryRows(data);
+  const rows = catalogueRows(data);
+  /** "Gunner · Meltagun": entries that share a role, told apart by what only they carry. */
+  const variants = variantLabels(rows);
   const validation = validateRosterFor(data, picks);
   const u = usage(data, picks);
   const blocking = blockingErrors(validation);
@@ -200,6 +210,7 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
             // Fixed geometry: name, one truncated meta line, then a constant-width column.
             const meta = [
               row.entry.isLeader ? 'Leader' : null,
+              choiceGroups(row.entry).length > 0 ? 'weapon choice' : null,
               cost,
               row.entry.requires.length > 0 ? `needs ${row.entry.requires.join(', ')}` : null,
               can.ok ? null : can.reason,
@@ -209,8 +220,25 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
             return (
               <li key={row.id}>
                 <div class={`entry${can.ok ? '' : ' is-blocked'}`}>
-                  <div class="entry-main">
-                    <div class="entry-name">{titleCase(row.entry.role)}</div>
+                  <button
+                    type="button"
+                    class="entry-main entry-open"
+                    aria-label={`Datacard: ${titleCase(row.entry.role)}`}
+                    onClick={() => setCardIndex(row.index)}
+                  >
+                    <div class="entry-name">
+                      {titleCase(row.entry.role)}
+                      {variants.has(row.index) ? (
+                        <span class="entry-card"> · {variants.get(row.index)}</span>
+                      ) : (
+                        /* The card's name when it says more than the role ("Kasrkin Gunner" does not). */
+                        row.card &&
+                        !row.card.name.toLowerCase().endsWith(row.entry.role.toLowerCase()) && (
+                          <span class="entry-card"> · {titleCase(row.card.name)}</span>
+                        )
+                      )}
+                      <span class="entry-chevron" aria-hidden="true"> ›</span>
+                    </div>
                     {/* The stat line, always rendered, always one line. Choosing nine models
                         from a list of names alone is choosing blind — and the app has the
                         numbers, it was just not showing them. */}
@@ -218,7 +246,7 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
                     <div class="entry-meta" title={meta || undefined}>
                       {meta || ' '}
                     </div>
-                  </div>
+                  </button>
                   <div class="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
                     <span class="entry-count" style={{ visibility: taken > 0 ? 'visible' : 'hidden' }} aria-hidden={taken === 0}>
                       {taken}
@@ -254,6 +282,11 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
           Your kill team ({picks.length})
         </h2>
         {picks.length === 0 && <p class="dim">Nothing selected yet — add operatives from the list above.</p>}
+        {picks.length > 0 && (
+          <p class="dim" style={{ marginTop: 0 }}>
+            Weapon choices are made on each operative below. Tap an operative in the list above to see its full datacard.
+          </p>
+        )}
         {picks.map((pick, i) => {
           const row = rowFor(data, pick);
           if (!row) return null;
@@ -342,12 +375,19 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
           {picks.length === 0 && <span class="dim">No operatives selected yet</span>}
           {picks.map((pick, i) => {
             const row = rowFor(data, pick);
+            const owes = row ? needsLoadoutChoice(row.entry, pick) : false;
+            const hasChoice = row ? choiceGroups(row.entry).length > 0 : false;
+            const isDefault = row ? usesDefaultLoadout(row.entry, pick) : false;
             return (
-              <button key={`${pick.entryId}-tray-${i}`} class="op-chip" onClick={scrollToPicks}>
+              <button
+                key={`${pick.entryId}-tray-${i}`}
+                class={`op-chip${owes ? ' needs-choice' : isDefault ? ' default-choice' : ''}`}
+                onClick={scrollToPicks}
+              >
                 <span class="letter">{String.fromCharCode(65 + i)}</span>
                 <span>
                   <span class="op-name">{titleCase(row?.entry.role ?? '?')}</span>
-                  <span class="op-sub">edit</span>
+                  <span class="op-sub">{owes ? 'choose weapons' : isDefault ? 'default weapons' : hasChoice ? 'weapons chosen' : 'fixed weapons'}</span>
                 </span>
               </button>
             );
@@ -379,6 +419,29 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
           )}
         </div>
       </div>
+
+      {cardIndex !== null &&
+        (() => {
+          const row = rows.find((r) => r.index === cardIndex);
+          if (!row) return null;
+          const can = addability(data, picks, row.index, blockingNow);
+          return (
+            <DatacardSheet
+              data={data}
+              row={row}
+              onClose={() => setCardIndex(null)}
+              onAdd={
+                can.ok
+                  ? () => {
+                      setPicks([...picks, pickFor(data, row.index)]);
+                      setCardIndex(null);
+                    }
+                  : undefined
+              }
+              addBlockedReason={can.ok ? undefined : can.reason}
+            />
+          );
+        })()}
     </section>
   );
 }
@@ -391,7 +454,7 @@ export function RosterBuilder({ teams, title = 'Select operatives', confirmLabel
 function countByRow(data: TeamData, picks: RosterPickIn[]): Map<number, number> {
   const counts = new Map<number, number>();
   for (const p of picks) {
-    const row = rowFor(data, p);
+    const row = catalogueRowFor(data, p);
     if (row) counts.set(row.index, (counts.get(row.index) ?? 0) + 1);
   }
   return counts;
