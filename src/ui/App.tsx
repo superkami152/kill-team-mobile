@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { startAiDriver } from './aiDriver.ts';
+import { turnsToBottom, viewBoardSize, worldToView, type Turns } from './boardView.ts';
 import { RulesExplainer } from './RulesExplainer.tsx';
 import { buildRuleCatalog, type RuleCatalog, type RuleRef } from '../rules/catalog.ts';
 import { explainLogEntry, explainText, humaniseLogText } from '../rules/explain.ts';
@@ -200,15 +201,37 @@ export function App() {
    * the "where did that go?" feeling the overhaul exists to remove. So it still dodges — it
    * just dodges the drop zones, which are a property of the map and do not move.
    */
+  /**
+   * Table view: turn the board so YOUR drop zone is at the bottom of the screen, the way you
+   * sit at a real killzone. "You" is the person at this screen when playing the AI, Player 1
+   * in pass-and-play; before drop zones are chosen, the zone that shares your player's name.
+   * The rotate button overrides it for this killzone.
+   */
+  const viewer: PlayerId = store.vsAi && store.seats.seats.p1 !== 'human' ? 'p2' : 'p1';
+  const viewerZone = state.setup.dropZone[viewer] ?? viewer;
+  const autoTurns = turnsToBottom(state.map.dropZones[viewerZone] ?? [], state.map.board);
+  const turns: Turns = ui.boardTurns?.mapId === state.map.id ? ui.boardTurns.turns : autoTurns;
+  const orient = { board: state.map.board, turns };
+  const rotateBoard = () => setUi({ boardTurns: { mapId: state.map.id, turns: ((turns + 1) % 4) as Turns } });
+
   const controlsSide: 'left' | 'right' = (() => {
-    const mid = state.map.board.w / 2;
+    // Measured on screen (after the turn): the controls go on the side with fewer zones.
+    const mid = viewBoardSize(state.map.board, turns).w / 2;
     let left = 0;
     let right = 0;
     for (const poly of [...state.map.dropZones.p1, ...state.map.dropZones.p2])
-      for (const p of poly) (p.x < mid ? (left += 1) : (right += 1));
+      for (const p of poly) (worldToView(p, orient).x < mid ? (left += 1) : (right += 1));
     // A tie means both edges are equally spoken for (zones up the left and right, or bands
     // across the top and bottom): fall back to the thumb side.
     return right > left ? 'left' : 'right';
+  })();
+  /** Drop zones along the top and bottom edges on screen: keep the controls off them. */
+  const controlsAt: 'bottom' | 'middle' = (() => {
+    const vb = viewBoardSize(state.map.board, turns);
+    const zone = (state.map.dropZones[viewerZone] ?? []).flat().map((p) => worldToView(p, orient));
+    if (zone.length === 0) return 'bottom';
+    const cy = zone.reduce((n, p) => n + p.y, 0) / zone.length;
+    return cy > vb.h * 0.7 || cy < vb.h * 0.3 ? 'middle' : 'bottom';
   })();
 
   const board = (
@@ -218,6 +241,9 @@ export function App() {
         ctx={store.ctx}
         frame={plan.frame ?? null}
         controlsSide={controlsSide}
+        turns={turns}
+        controlsAt={controlsAt}
+        onRotate={rotateBoard}
         armed={plan.armed ?? null}
         highlights={plan.highlights}
         overlays={<SequenceOverlay state={state} decision={decision} />}

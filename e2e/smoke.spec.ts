@@ -149,8 +149,13 @@ test('the board zooms and can be put back to the whole killzone', async ({ page 
   });
   expect(fitted.x).toBeLessThanOrEqual(0.001);
   expect(fitted.y).toBeLessThanOrEqual(0.001);
-  expect(fitted.x + fitted.w).toBeGreaterThanOrEqual(29.999);
-  expect(fitted.y + fitted.h).toBeGreaterThanOrEqual(21.999);
+  // The board as the view sees it: a quarter turn (table view) swaps 30x22 to 22x30.
+  const dims = await page.evaluate(() => {
+    const svg = document.querySelector('svg.board-main')!;
+    return { w: Number(svg.getAttribute('data-board-w')), h: Number(svg.getAttribute('data-board-h')) };
+  });
+  expect(fitted.x + fitted.w).toBeGreaterThanOrEqual(dims.w - 0.001);
+  expect(fitted.y + fitted.h).toBeGreaterThanOrEqual(dims.h - 0.001);
 });
 
 test('adding operatives never moves the control under your thumb', async ({ page }) => {
@@ -217,20 +222,18 @@ test('deployment happens on the board, and a rejected placement says why', async
   const board = page.locator('svg.board-main');
   const box = await board.boundingBox();
   if (!box) throw new Error('the board has no layout box');
+  // Screen geometry straight from the browser, so this holds at any board turn (table view
+  // turns the board so your drop zone is at the bottom).
   const outside = await page.evaluate(() => {
-    const svg = document.querySelector('svg.board-main')!;
-    const r = svg.getBoundingClientRect();
-    const [vx, vy, vw, vh] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number);
-    const poly = document.querySelector('.zone-spotlight polygon:last-of-type') as SVGGraphicsElement;
-    const b = poly.getBBox(); // world space, y-up
-    // A world point inside the current window but clear of the drop zone, high enough up the
-    // board to miss the zoom cluster in the bottom corner.
-    const wx =
-      b.x > vx! + vw! / 2
-        ? Math.max(vx! + 1, b.x - 3)
-        : Math.min(vx! + vw! - 1, b.x + b.width + 3);
-    const wy = 22 - (vy! + vh! * 0.25);
-    return { x: r.left + ((wx - vx!) / vw!) * r.width, y: r.top + ((22 - wy - vy!) / vh!) * r.height };
+    const r = document.querySelector('svg.board-main')!.getBoundingClientRect();
+    const z = (document.querySelector('.zone-spotlight .legal-zone') as SVGGraphicsElement).getBoundingClientRect();
+    // Halfway from the board's centre to the mirror image of the drop zone's centre: on the
+    // killzone, clear of the zone, and away from the zoom cluster in the bottom corner.
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const zx = z.left + z.width / 2;
+    const zy = z.top + z.height / 2;
+    return { x: cx + (cx - zx) * 0.5, y: cy + (cy - zy) * 0.5 };
   });
   await page.mouse.click(outside.x, outside.y);
   await expect(page.locator('.toast')).toContainText(/drop zone|hazardous|on another/);
@@ -240,18 +243,11 @@ test('deployment happens on the board, and a rejected placement says why', async
   // the killzone happens to put its drop zones.
   const firstTitle = await promptTitle(page).innerText();
   const inZone = await page.evaluate(() => {
-    const svg = document.querySelector('svg.board-main')!;
-    const r = svg.getBoundingClientRect();
-    const [vx, vy, vw, vh] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number);
-    const poly = document.querySelector('.zone-spotlight polygon:last-of-type') as SVGGraphicsElement | null;
+    const poly = document.querySelector('.zone-spotlight .legal-zone') as SVGGraphicsElement | null;
     if (!poly) return [];
-    const b = poly.getBBox(); // world space, y-up
-    const toScreen = (wx: number, wy: number) => ({
-      x: r.left + ((wx - vx!) / vw!) * r.width,
-      y: r.top + ((22 - wy - vy!) / vh!) * r.height,
-    });
+    const z = poly.getBoundingClientRect();
     return [0.35, 0.5, 0.65].flatMap((fy) =>
-      [0.5, 0.35, 0.65].map((fx) => toScreen(b.x + b.width * fx, b.y + b.height * fy)),
+      [0.5, 0.35, 0.65].map((fx) => ({ x: z.left + z.width * fx, y: z.top + z.height * fy })),
     );
   });
   for (const pt of inZone) {

@@ -9,6 +9,9 @@
  * small screens `DiceDock` docks the same component to a bottom sheet and draws a leader line
  * back to the operative.
  */
+import { useContext } from 'preact/hooks';
+import { BoardTurns } from '../boardTurns.ts';
+import { uprightTransform } from '../boardView.ts';
 import type { Die, DieState } from '../../core/dice.ts';
 import type { Vec2 } from '../../core/types.ts';
 
@@ -65,16 +68,18 @@ export interface DieViewProps {
   rolling?: boolean;
   onClick?: (die: Die) => void;
   selectable?: boolean;
+  /** x/y are in an already-upright local frame (inside `DicePoolView`), not world inches. */
+  local?: boolean;
 }
 
-export function DieView({ die, size, x, y, rolling, onClick, selectable }: DieViewProps) {
+export function DieView({ die, size, x, y, rolling, onClick, selectable, local }: DieViewProps) {
   const style = STATE_STYLE[die.state];
   const pips = die.rolled ? (FACE_PIPS[die.value] ?? []) : [];
   const label = die.rolled ? `${die.value}, ${style.label}` : `auto ${style.label}${die.note ? ` (${die.note})` : ''}`;
   return (
     <g
       class={`die die-${die.state}${rolling ? ' die-rolling' : ''}`}
-      transform={`translate(${x} ${y}) scale(1 -1)`}
+      transform={local ? `translate(${x} ${y})` : `translate(${x} ${y}) scale(1 -1)`}
       role="img"
       aria-label={label}
       onClick={onClick ? () => onClick(die) : undefined}
@@ -130,7 +135,11 @@ export interface DicePoolViewProps {
   rollingIds?: number[];
 }
 
-/** A row of dice floating above an operative, in world coordinates. */
+/**
+ * A row of dice floating above an operative. Anchored at the operative in world coordinates,
+ * then drawn in an upright local frame (x right, y down on screen), so the row sits above the
+ * operative and reads the right way up whatever the board's turn.
+ */
 export function DicePoolView({
   dice,
   anchor,
@@ -141,16 +150,17 @@ export function DicePoolView({
   onDieClick,
   rollingIds,
 }: DicePoolViewProps) {
+  const turns = useContext(BoardTurns);
   if (dice.length === 0) return null;
   const gap = size * 1.18;
   const width = (dice.length - 1) * gap;
-  const y = anchor.y + offset;
+  const y = -offset; // up the screen
   const selectable = new Set(selectableIds ?? []);
   const rolling = new Set(rollingIds ?? []);
   return (
-    <g class="dice-pool">
+    <g class="dice-pool" transform={`translate(${anchor.x} ${anchor.y}) ${uprightTransform(turns)}`}>
       <rect
-        x={anchor.x - width / 2 - size * 0.75}
+        x={-width / 2 - size * 0.75}
         y={y - size * 0.8}
         width={width + size * 1.5}
         height={size * 1.6}
@@ -163,19 +173,18 @@ export function DicePoolView({
           key={d.id}
           die={d}
           size={size}
-          x={anchor.x - width / 2 + i * gap}
+          x={-width / 2 + i * gap}
           y={y}
+          local
           selectable={selectable.has(d.id)}
           rolling={rolling.has(d.id)}
           {...(onDieClick && selectable.has(d.id) ? { onClick: onDieClick } : {})}
         />
       ))}
       {caption && (
-        <g transform={`translate(${anchor.x} ${y + size * 1.15}) scale(1 -1)`}>
-          <text text-anchor="middle" font-size={size * 0.5} fill="#9aa3af">
-            {caption}
-          </text>
-        </g>
+        <text x={0} y={y - size * 1.15} text-anchor="middle" font-size={size * 0.5} fill="#9aa3af">
+          {caption}
+        </text>
       )}
     </g>
   );
@@ -183,8 +192,9 @@ export function DicePoolView({
 
 /** Floating damage number, animated away from the target. */
 export function DamageFloat({ anchor, amount }: { anchor: Vec2; amount: number }) {
+  const turns = useContext(BoardTurns);
   return (
-    <g class="dmg-float" transform={`translate(${anchor.x} ${anchor.y + 1}) scale(1 -1)`}>
+    <g class="dmg-float" transform={`translate(${anchor.x} ${anchor.y}) ${uprightTransform(turns)} translate(0 -1)`}>
       <text text-anchor="middle" font-size="1.1" fill="#e0574a" font-weight="800" stroke="#0b0d10" stroke-width="0.06">
         −{amount}
       </text>

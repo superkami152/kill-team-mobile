@@ -209,6 +209,14 @@ export const IconZoomOut = (p: IconProps) => (
   </Svg>
 );
 
+/** Turn the board a quarter turn (table view). */
+export const IconRotate = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+    <path d="M20 4v5h-5" />
+  </Svg>
+);
+
 /** Fit the whole killzone on screen. */
 export const IconFit = (p: IconProps) => (
   <Svg {...p}>

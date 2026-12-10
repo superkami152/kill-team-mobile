@@ -38,6 +38,11 @@ import {
   pixelsPerInch,
   screenToView,
   screenToWorld,
+  uprightTransform,
+  viewBoardSize,
+  worldTransformFor,
+  type Orient,
+  type Turns,
   zoomAt,
   zoomAtView,
   zoomOf,
@@ -46,7 +51,8 @@ import {
   type ViewLimits,
   type Viewport,
 } from './boardView.ts';
-import { IconFit, IconZoomIn, IconZoomOut } from './icons.tsx';
+import { IconFit, IconRotate, IconZoomIn, IconZoomOut } from './icons.tsx';
+import { BoardTurns } from './boardTurns.ts';
 
 export type { Viewport } from './boardView.ts';
 
@@ -165,6 +171,12 @@ export interface BoardProps {
    * being asked to tap; the caller flips it away from whatever is currently armed.
    */
   controlsSide?: 'left' | 'right';
+  /** Quarter turns applied to the view ("table view"); 0 draws the map as its data does. */
+  turns?: Turns;
+  /** 'middle' stacks the controls halfway up the side edge, clear of top/bottom drop zones. */
+  controlsAt?: 'bottom' | 'middle';
+  /** Shows a rotate button in the board controls. */
+  onRotate?: () => void;
   showGrid?: boolean;
   showZones?: boolean;
   /**
@@ -188,12 +200,20 @@ export function Board({
   selectedId,
   targetIds,
   controlsSide = 'right',
+  turns = 0,
+  controlsAt = 'bottom',
+  onRotate,
   showGrid = true,
   showZones,
   variant = 'main',
 }: BoardProps) {
   const map = state.map;
-  const board = map.board;
+  /**
+   * Everything viewport-shaped below works in VIEW space, so `board` is the board as the view
+   * sees it (a quarter turn swaps width and height); `orient` converts to and from the world.
+   */
+  const orient: Orient = { board: map.board, turns };
+  const board = viewBoardSize(map.board, turns);
   /** Thumbnails are previews: no gestures, no controls, always the whole killzone. */
   const interactive = variant === 'main';
   /**
@@ -220,6 +240,11 @@ export function Board({
   // rather than closing over a stale render.
   const vpRef = useRef(vp);
   vpRef.current = vp;
+  /** Same for the board's turn: pointer maths must use the orientation drawn NOW. */
+  const orientRef = useRef(orient);
+  orientRef.current = orient;
+  const boardRef = useRef(board);
+  boardRef.current = board;
 
   /** The ghost a drag is currently positioning, world coords. */
   const [ghost, setGhost] = useState<{ pos: Vec2; ok: boolean; reason?: string } | null>(null);
@@ -268,7 +293,7 @@ export function Board({
         ? `${frame.x.toFixed(2)},${frame.y.toFixed(2)},${frame.w.toFixed(2)},${frame.h.toFixed(2)}`
         : '-';
   const vpKey = viewport ? `${viewport.x},${viewport.y},${viewport.w},${viewport.h}` : '-';
-  const seedKey = `${map.id}|${vpKey}|${frameKey}`;
+  const seedKey = `${map.id}|${turns}|${vpKey}|${frameKey}`;
   const seedRef = useRef<string | null>(null);
   const aspectRef = useRef(aspect);
   /**
@@ -288,7 +313,7 @@ export function Board({
     aspectRef.current = aspect;
     if (viewport) return setOwnVp(viewport);
     if (frame === 'fit') return setOwnVp(fitViewport(board, { aspect }));
-    if (frame) return setOwnVp(frameRect(frame, board, { aspect }, 1.5));
+    if (frame) return setOwnVp(frameRect(frame, board, { aspect }, 1.5, orient));
     // A pane reshape (sheet moved, device rotated) must not throw away where the player is
     // looking: re-clamp what they had rather than jumping back to the default framing.
     if (!firstSeed && aspectChanged && userAdjusted.current) {
@@ -415,7 +440,7 @@ export function Board({
         if (ghostRef.current) setGhost(null);
         return;
       }
-      setGhost(judge(screenToWorld({ x: e.clientX, y: e.clientY }, rect, vpRef.current, board.h)));
+      setGhost(judge(screenToWorld({ x: e.clientX, y: e.clientY }, rect, vpRef.current, orientRef.current)));
     };
 
     const onMove = (e: PointerEvent) => {
@@ -441,7 +466,7 @@ export function Board({
         // The ghost rides ABOVE the finger: a 32mm base is smaller than a fingertip, so
         // placing under the touch point means placing something you cannot see.
         const lifted = { x: e.clientX, y: e.clientY - GHOST_LIFT_PX };
-        setGhost(judge(screenToWorld(lifted, g.rect, vpRef.current, board.h)));
+        setGhost(judge(screenToWorld(lifted, g.rect, vpRef.current, orientRef.current)));
         suppressClick.current = true;
         return;
       }
@@ -524,7 +549,7 @@ export function Board({
       const factor = Math.exp(-px * WHEEL_ZOOM_PER_PX);
       userAdjusted.current = true;
       setOwnVp(
-        zoomAt(cur, board, factor, screenToWorld({ x: e.clientX, y: e.clientY }, rect, cur, board.h), limitsRef.current),
+        zoomAtView(cur, boardRef.current, factor, screenToView({ x: e.clientX, y: e.clientY }, rect, cur), limitsRef.current),
       );
     };
     svg.addEventListener('wheel', onWheel, { passive: false });
@@ -548,7 +573,7 @@ export function Board({
     // preserveAspectRatio letterboxes the window whenever it is not the pane's aspect (a
     // pane mid-resize), so the rect is not the viewBox: the conversion has to skip the bars
     // or every tap is offset.
-    const world = screenToWorld({ x: e.clientX, y: e.clientY }, rect, vp, board.h);
+    const world = screenToWorld({ x: e.clientX, y: e.clientY }, rect, vp, orient);
     if (armedRef.current?.commit) {
       armedRef.current.commit(world);
       return;
@@ -573,6 +598,9 @@ export function Board({
       ref={svgRef}
       class={`board board-${variant}${armed ? ' is-armed' : ''}`}
       viewBox={`${vp.x} ${vp.y} ${vp.w} ${vp.h}`}
+      data-board-w={board.w}
+      data-board-h={board.h}
+      data-turns={turns}
       preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label={`Killzone ${map.name}`}
@@ -580,7 +608,8 @@ export function Board({
       onPointerDown={onPointerDown}
       style={interactive ? { userSelect: 'none', WebkitUserSelect: 'none' } : undefined}
     >
-      <g transform={worldTransform(map.board.h)}>
+      <BoardTurns.Provider value={turns}>
+      <g transform={worldTransformFor(orient)}>
         <rect x={0} y={0} width={map.board.w} height={map.board.h} fill={BOARD_FLOOR} />
 
         {zones && (
@@ -691,7 +720,7 @@ export function Board({
                     if (arm?.onOperative) return arm.onOperative(op);
                     if (arm?.commit) {
                       const rect = rectOf();
-                      if (rect) arm.commit(screenToWorld({ x: e.clientX, y: e.clientY }, rect, vpRef.current, board.h));
+                      if (rect) arm.commit(screenToWorld({ x: e.clientX, y: e.clientY }, rect, vpRef.current, orientRef.current));
                       return;
                     }
                     onOperativeClick?.(op);
@@ -745,7 +774,7 @@ export function Board({
                     />
                   )}
                   {/* Constant on-screen letter: legible whether you are at fit or at 5x. */}
-                  <g transform={`translate(${op.pos.x} ${op.pos.y}) scale(${inPerPx} ${-inPerPx})`}>
+                  <g transform={`translate(${op.pos.x} ${op.pos.y}) ${uprightTransform(turns, inPerPx)}`}>
                     <text
                       text-anchor="middle"
                       dy={LETTER_PX * 0.35}
@@ -788,6 +817,7 @@ export function Board({
 
         {overlays}
       </g>
+      </BoardTurns.Provider>
     </svg>
   );
 
@@ -796,7 +826,7 @@ export function Board({
   return (
     <>
       {svgEl}
-      <div class={`board-controls side-${controlsSide}`}>
+      <div class={`board-controls side-${controlsSide}${controlsAt === 'middle' ? ' at-middle' : ''}`}>
         <button
           type="button"
           aria-label="Zoom in"
@@ -827,6 +857,11 @@ export function Board({
         >
           <IconFit size={20} />
         </button>
+        {onRotate && (
+          <button type="button" aria-label="Rotate the board" title="Rotate the board a quarter turn" onClick={onRotate}>
+            <IconRotate size={20} />
+          </button>
+        )}
         <span class="zoom-readout" aria-live="off" aria-label={`Zoom ${Math.round(zoom * 100)} percent`}>
           {Math.round(zoom * 100)}%
         </span>

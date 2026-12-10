@@ -14,6 +14,8 @@ import type { Detent } from '../Sheet.tsx';
 import type { MoveAction } from '../../core/movement.ts';
 import type { OperativeState, PlayerId, Vec2 } from '../../core/types.ts';
 
+import type { Turns } from '../boardView.ts';
+
 export interface WorldRect {
   x: number;
   y: number;
@@ -50,6 +52,11 @@ export interface UiState {
    * button that commits it. Inside the component, both sat below the fold on a phone.
    */
   allocate?: { decisionId: string; crits: number; normals: number } | undefined;
+  /**
+   * The rotate button's choice, for one killzone. Unset (or for another map), the board uses
+   * table view: turned so your drop zone is at the bottom, as at a real table.
+   */
+  boardTurns?: { mapId: string; turns: Turns } | undefined;
   /** A full-screen route over the battle. */
   route?: 'rosters' | 'log' | 'killzones' | 'menu' | undefined;
 }

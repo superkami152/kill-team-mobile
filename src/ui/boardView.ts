@@ -47,6 +47,20 @@ export interface Pt {
   y: number;
 }
 
+/**
+ * Quarter turns, clockwise, applied to the VIEW of the board (never to world coordinates).
+ * 0 is the board as the map data draws it; 1 turns it so the right-hand edge is at the bottom.
+ * "Table view" picks the turn that puts your drop zone at the bottom of the screen, the way
+ * you sit at a real board.
+ */
+export type Turns = 0 | 1 | 2 | 3;
+
+/** How world maps onto view: the board's world size and the turn applied to it. */
+export interface Orient {
+  board: BoardSize;
+  turns: Turns;
+}
+
 /** The subset of `DOMRect` this module needs — passing a real `DOMRect` works. */
 export interface ScreenRect {
   left: number;
@@ -179,7 +193,15 @@ export function frameRect(
   board: BoardSize,
   limits: ViewLimits = {},
   padIn = 1,
+  /** The board's turn. With it, `board` must be the VIEW board (`viewBoardSize`). */
+  orient?: Orient,
 ): Viewport {
+  if (orient && orient.turns !== 0) {
+    // Turn the world rect into view space, then frame it as if it were a world rect on an
+    // unturned board of the view's size (the same flip, applied to a view-space rect).
+    const v = worldRectToView(rect, orient);
+    return frameRect({ x: v.x, y: board.h - v.y - v.h, w: v.w, h: v.h }, board, limits, padIn);
+  }
   const aspect = aspectOf(board, limits);
   const pad = Math.max(0, finite(padIn, 0));
   // Cap the padded rect at the board. A 6x22 drop zone padded by 1.5" asks for 25" of a 22"
@@ -243,14 +265,85 @@ export function isFitViewport(vp: Viewport, board: BoardSize, limits: ViewLimits
 
 /* --- space conversions ---------------------------------------------------- */
 
-/** World (y-up, origin bottom-left) → view (y-down, origin top-left). */
-export function worldToView(p: Pt, boardH: number): Pt {
-  return { x: p.x, y: boardH - p.y };
+/** A bare board height means "no turn": the original API, kept for every existing caller. */
+const orientOf = (o: number | Orient): Orient => (typeof o === 'number' ? { board: { w: 0, h: o }, turns: 0 } : o);
+
+/** The board as the VIEW sees it: a quarter turn swaps width and height. */
+export function viewBoardSize(board: BoardSize, turns: Turns): BoardSize {
+  return turns % 2 === 1 ? { w: board.h, h: board.w } : { w: board.w, h: board.h };
 }
 
-/** View (y-down) → world (y-up). Same arithmetic; named for the reader, not the compiler. */
-export function viewToWorld(p: Pt, boardH: number): Pt {
-  return { x: p.x, y: boardH - p.y };
+/**
+ * World → view as a 2x3 SVG matrix `[a, b, c, d, e, f]` (x' = a·x + c·y + e, y' = b·x + d·y + f).
+ * Each linear part is its own inverse (a flip composed with a quarter turn), which is what
+ * lets `uprightMatrix` undo it for text with the same numbers.
+ */
+export function worldMatrix(o: Orient): [number, number, number, number, number, number] {
+  const { w, h } = o.board;
+  switch (o.turns) {
+    case 1:
+      return [0, 1, 1, 0, 0, 0]; // (x, y) → (y, x): the right edge lands at the bottom
+    case 2:
+      return [-1, 0, 0, 1, w, 0]; // (x, y) → (W − x, y): the top edge lands at the bottom
+    case 3:
+      return [0, -1, -1, 0, h, w]; // (x, y) → (H − y, W − x): the left edge lands at the bottom
+    default:
+      return [1, 0, 0, -1, 0, h]; // (x, y) → (x, H − y)
+  }
+}
+
+/** SVG `transform` for the world group. */
+export function worldTransformFor(o: Orient): string {
+  return `matrix(${worldMatrix(o).join(' ')})`;
+}
+
+/**
+ * SVG `transform` that, placed after `translate(worldX worldY)` inside the world group, gives
+ * an UPRIGHT local frame in view units scaled by `s` (x right, y down on screen): labels,
+ * dice and numbers read the right way up whatever the board's turn.
+ */
+export function uprightTransform(turns: Turns, s = 1): string {
+  const [a, b, c, d] = worldMatrix({ board: { w: 0, h: 0 }, turns }).map((n) => n * s || 0);
+  return `matrix(${a} ${b} ${c} ${d} 0 0)`;
+}
+
+/** World (y-up, origin bottom-left) → view (y-down, origin top-left), after the turn. */
+export function worldToView(p: Pt, orient: number | Orient): Pt {
+  const [a, b, c, d, e, f] = worldMatrix(orientOf(orient));
+  return { x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f };
+}
+
+/** View → world: the inverse of `worldToView`. */
+export function viewToWorld(p: Pt, orient: number | Orient): Pt {
+  const [a, b, c, d, e, f] = worldMatrix(orientOf(orient));
+  // The linear part is an involution, so its inverse is itself: world = L·(view − t).
+  const x = p.x - e;
+  const y = p.y - f;
+  return { x: a * x + c * y, y: b * x + d * y };
+}
+
+/** A WORLD-space rectangle's bounds in view space (any turn). */
+export function worldRectToView(rect: { x: number; y: number; w: number; h: number }, o: Orient): { x: number; y: number; w: number; h: number } {
+  const pts = [
+    worldToView({ x: rect.x, y: rect.y }, o),
+    worldToView({ x: rect.x + rect.w, y: rect.y + rect.h }, o),
+  ];
+  const x = Math.min(pts[0]!.x, pts[1]!.x);
+  const y = Math.min(pts[0]!.y, pts[1]!.y);
+  return { x, y, w: Math.abs(pts[1]!.x - pts[0]!.x), h: Math.abs(pts[1]!.y - pts[0]!.y) };
+}
+
+/**
+ * Which quarter turn puts a drop zone (world polygons) at the bottom of the screen: the
+ * edge it hugs, relative to the board's own proportions.
+ */
+export function turnsToBottom(polys: readonly (readonly Pt[])[], board: BoardSize): Turns {
+  const b = boundsOf(polys);
+  if (!b || board.w <= 0 || board.h <= 0) return 0;
+  const dx = (b.x + b.w / 2 - board.w / 2) / board.w;
+  const dy = (b.y + b.h / 2 - board.h / 2) / board.h;
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 1 : 3;
+  return dy > 0 ? 2 : 0;
 }
 
 /**
@@ -291,12 +384,12 @@ export function viewToScreen(pt: Pt, rect: ScreenRect, vp: Viewport): Pt {
 }
 
 /** Screen point → WORLD inches (y-up). This is what a board tap means. */
-export function screenToWorld(pt: Pt, rect: ScreenRect, vp: Viewport, boardH: number): Pt {
+export function screenToWorld(pt: Pt, rect: ScreenRect, vp: Viewport, boardH: number | Orient): Pt {
   return viewToWorld(screenToView(pt, rect, vp), boardH);
 }
 
 /** WORLD inches (y-up) → screen point. */
-export function worldToScreen(world: Pt, rect: ScreenRect, vp: Viewport, boardH: number): Pt {
+export function worldToScreen(world: Pt, rect: ScreenRect, vp: Viewport, boardH: number | Orient): Pt {
   return viewToScreen(worldToView(world, boardH), rect, vp);
 }
 

@@ -5,6 +5,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  uprightTransform,
+  viewBoardSize,
+  worldMatrix,
+  worldRectToView,
+  worldTransformFor,
+  turnsToBottom,
   MIN_SPAN_IN,
   boundsOf,
   clampViewport,
@@ -407,5 +413,79 @@ describe('boundsOf', () => {
     expect(boundsOf([])).toBeNull();
     expect(boundsOf([[]])).toBeNull();
     expect(boundsOf([[{ x: NaN, y: 1 }, { x: 2, y: 3 }]])).toEqual({ x: 2, y: 3, w: 0, h: 0 });
+  });
+});
+
+describe('board turns (table view)', () => {
+  const board = { w: 30, h: 22 };
+  const corners = [
+    { x: 0, y: 0 },
+    { x: 30, y: 0 },
+    { x: 30, y: 22 },
+    { x: 0, y: 22 },
+    { x: 12.5, y: 7.25 },
+  ];
+
+  it('round-trips world → view → world at every turn, inside the turned board', () => {
+    for (const turns of [0, 1, 2, 3] as const) {
+      const o = { board, turns };
+      const vb = viewBoardSize(board, turns);
+      for (const p of corners) {
+        const v = worldToView(p, o);
+        expect(v.x).toBeGreaterThanOrEqual(-1e-9);
+        expect(v.y).toBeGreaterThanOrEqual(-1e-9);
+        expect(v.x).toBeLessThanOrEqual(vb.w + 1e-9);
+        expect(v.y).toBeLessThanOrEqual(vb.h + 1e-9);
+        const back = viewToWorld(v, o);
+        expect(back.x).toBeCloseTo(p.x, 9);
+        expect(back.y).toBeCloseTo(p.y, 9);
+      }
+    }
+  });
+
+  it('turn 0 is exactly the original flip, and a bare height still works', () => {
+    expect(worldToView({ x: 3, y: 4 }, { board, turns: 0 })).toEqual({ x: 3, y: 18 });
+    expect(worldToView({ x: 3, y: 4 }, 22)).toEqual({ x: 3, y: 18 });
+    expect(worldTransformFor({ board, turns: 0 })).toBe('matrix(1 0 0 -1 0 22)');
+  });
+
+  it('puts the drop zone of each edge at the bottom of the screen', () => {
+    const strip = (x0: number, y0: number, x1: number, y1: number) => [[{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]];
+    const right = strip(24, 0, 30, 22);
+    const left = strip(0, 0, 6, 22);
+    const top = strip(0, 19, 30, 22);
+    const bottom = strip(0, 0, 30, 3);
+    expect(turnsToBottom(right, board)).toBe(1);
+    expect(turnsToBottom(left, board)).toBe(3);
+    expect(turnsToBottom(top, board)).toBe(2);
+    expect(turnsToBottom(bottom, board)).toBe(0);
+    for (const zone of [right, left, top, bottom]) {
+      const turns = turnsToBottom(zone, board);
+      const o = { board, turns };
+      const vb = viewBoardSize(board, turns);
+      const v = worldRectToView(boundsOf(zone)!, o);
+      // The zone hugs the bottom edge of the view and spans its width.
+      expect(v.y + v.h).toBeCloseTo(vb.h, 6);
+      expect(v.w).toBeCloseTo(vb.w, 6);
+    }
+  });
+
+  it('frames a world rect in the right place on a turned board', () => {
+    const o = { board, turns: 1 as const };
+    const vb = viewBoardSize(board, 1);
+    const zone = { x: 24, y: 0, w: 6, h: 22 }; // right-hand drop zone → bottom of the view
+    const vp = frameRect(zone, vb, { aspect: 1 }, 1, o);
+    expect(vp.y + vp.h).toBeCloseTo(vb.h, 6); // the window reaches the bottom edge
+    const v = worldRectToView(zone, o);
+    expect(v.y).toBeGreaterThanOrEqual(vp.y - 1e-6);
+  });
+
+  it('the upright transform undoes the world matrix', () => {
+    for (const turns of [0, 1, 2, 3] as const) {
+      const [a, b, c, d] = worldMatrix({ board, turns });
+      // L · L = I for every turn.
+      expect([a * a + c * b, b * a + d * b, a * c + c * d, b * c + d * d].map((n) => n + 0)).toEqual([1, 0, 0, 1]);
+      expect(uprightTransform(turns, 2)).toBe(`matrix(${a * 2 || 0} ${b * 2 || 0} ${c * 2 || 0} ${d * 2 || 0} 0 0)`);
+    }
   });
 });

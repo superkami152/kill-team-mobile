@@ -8,25 +8,6 @@ import { expect, test, type Page } from '@playwright/test';
 const promptTitle = (page: Page) => page.locator('.prompt-title').first();
 const screenId = (page: Page) => page.locator('.topbar').getAttribute('data-screen');
 
-/** Screen points spread over the current drop-zone spotlight (unused: kept for manual runs). */
-async function zonePoints(page: Page) {
-  return page.evaluate(() => {
-    const svg = document.querySelector('svg.board-main')!;
-    const r = svg.getBoundingClientRect();
-    const [vx, vy, vw, vh] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number);
-    const poly = document.querySelector('.zone-spotlight polygon:last-of-type') as SVGGraphicsElement | null;
-    if (!poly) return [];
-    const b = poly.getBBox();
-    const toScreen = (wx: number, wy: number) => ({
-      x: r.left + ((wx - vx!) / vw!) * r.width,
-      y: r.top + ((22 - wy - vy!) / vh!) * r.height,
-    });
-    const pts = [];
-    for (let fy = 0.1; fy < 0.95; fy += 0.11) for (let fx = 0.08; fx < 0.95; fx += 0.09) pts.push(toScreen(b.x + b.width * fx, b.y + b.height * fy));
-    return pts;
-  });
-}
-
 test.describe.configure({ mode: 'serial' });
 
 test('the opponent can be changed from the peek on a phone', async ({ page }, testInfo) => {

@@ -277,6 +277,14 @@ body {
 .board-controls.side-left {
   left: max(var(--s3), env(safe-area-inset-left));
 }
+/* Table view puts the drop zones along the top and bottom edges, so the controls move to the
+   middle of the side edge: along the bottom they sat on top of your own drop zone. */
+.board-controls.at-middle {
+  bottom: auto;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+}
 
 .board-controls button {
   width: var(--tap);
@@ -431,6 +439,9 @@ body {
   bottom: var(--s2);
   left: var(--s2);
   right: auto;
+}
+.stage.has-side-sheet .board-controls.at-middle {
+  bottom: auto;
 }
 .stage.has-side-sheet .zoom-readout {
   align-self: center;
