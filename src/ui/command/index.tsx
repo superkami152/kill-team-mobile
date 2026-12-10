@@ -7,6 +7,8 @@
  * placeholder instead of an empty panel.
  */
 import type { Store } from '../store.ts';
+import { isAiSeat, seatToAct } from '../../ai/autopilot.ts';
+import { aiThinkingPlan } from './ai.tsx';
 import type { TeamData } from '../data.ts';
 import type { GameState, PendingDecision, PlayerId } from '../../core/types.ts';
 import { IconHandover } from '../icons.tsx';
@@ -77,7 +79,7 @@ export function handoverGate(
   help: string,
 ): CommandPlan | null {
   const { store, ui, setUi } = args;
-  if (store.state.mode !== 'match') return null;
+  if (store.state.mode !== 'match' || store.vsAi) return null;
   const holder = ui.handedOverTo ?? deviceHolder(store.state);
   if (holder === who) return null;
   return {
@@ -111,6 +113,11 @@ export interface CommandArgs {
 export function commandPlan(args: CommandArgs): CommandPlan {
   const { store } = args;
   const { state } = store;
+
+  // The built-in AI is up (its activation, its reactive decision, its setup step): the
+  // screen says so and offers nothing to tap, and `aiDriver` plays the move.
+  const aiUp = seatToAct(state);
+  if (isAiSeat(store.seats, aiUp)) return aiThinkingPlan(args, aiUp);
 
   // A reactive window outranks everything: the rules block on it, so the screen does too.
   const decision = state.pending[0];

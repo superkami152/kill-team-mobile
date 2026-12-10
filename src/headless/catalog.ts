@@ -11,8 +11,6 @@ import { SeededRng } from '../core/rng.ts';
 import type { KillzoneMap } from '../core/types.ts';
 import type { KtTeamModule } from '../teams/helpers.ts';
 import { TEAM_MODULES } from '../teams/index.ts';
-import { defaultRoster, validateRosterFor } from '../teams/selection.ts';
-import type { RosterSpec } from '../ai/runner.ts';
 
 let mapCache: Map<string, KillzoneMap> | undefined;
 
@@ -67,21 +65,4 @@ export function contextFor(teams: KtTeamModule[], map: KillzoneMap, seed: number
   return ctx;
 }
 
-/**
- * The team's default roster (the printed default picks and their first loadout options), with
- * weapons resolved the way the roster builder does. No equipment unless asked.
- */
-export function defaultRosterSpec(team: KtTeamModule, opts: { tacOpId?: string; equipment?: string[] } = {}): RosterSpec {
-  const picks = defaultRoster(team.data);
-  const validation = validateRosterFor(team.data, picks);
-  if (!validation.ok) throw new Error(`default roster for ${team.id} is invalid: ${validation.errors.join('; ')}`);
-  return {
-    teamId: team.id,
-    operatives: picks.map((p, i) => {
-      const loadoutId = p.loadoutIds?.[0] ?? p.loadoutId;
-      return { datacardId: p.datacardId, ...(loadoutId ? { loadoutId } : {}), weapons: validation.weapons[i] ?? [] };
-    }),
-    ...(opts.equipment && opts.equipment.length > 0 ? { equipment: opts.equipment } : {}),
-    ...(opts.tacOpId ? { tacOpId: opts.tacOpId } : {}),
-  };
-}
+export { defaultRosterSpec } from '../teams/defaultRoster.ts';

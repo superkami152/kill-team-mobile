@@ -36,6 +36,8 @@ import { rectOfPolys } from './types.ts';
 const LABEL: Record<PlayerId, string> = { p1: 'Player 1', p2: 'Player 2' };
 const ZONE_LABEL: Record<'p1' | 'p2', string> = { p1: 'the orange drop zone', p2: 'the grey drop zone' };
 
+import type { Seat } from '../../ai/autopilot.ts';
+
 export interface PanelArgs {
   store: Store;
   teams: TeamData[];
@@ -69,7 +71,51 @@ export function ZoneSpotlight({ zones, board, colour }: { zones: Poly[]; board: 
 
 /* ------------------------------------------------------------------ roll-off */
 
-export function rollOffPlan({ store }: PanelArgs): CommandPlan {
+const SEAT_LABEL: Record<Seat, string> = { human: 'A person', recruit: 'AI · Recruit', veteran: 'AI · Veteran', elite: 'AI · Elite' };
+
+/**
+ * Who plays Player 2: a second person (pass-and-play) or the built-in AI at a difficulty,
+ * with the kill team it brings. Set before the roll-off; `aiDriver` does the rest.
+ */
+function OpponentPicker({ store, teams }: { store: Store; teams: TeamData[] }) {
+  const cfg = store.seats;
+  const seat = cfg.seats.p2;
+  const playable = teams.filter((t) => store.ctx.teams.has(t.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const teamId = cfg.teams.p2 ?? (store.ctx.teams.has('kasrkin') ? 'kasrkin' : playable[0]?.id);
+  const set = (next: Seat, t: string | undefined = teamId) =>
+    store.setSeats({ seats: { p1: 'human', p2: next }, teams: next === 'human' || !t ? {} : { p2: t } });
+  return (
+    <div class="card">
+      <h2>Opponent</h2>
+      <div class="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+        {(['human', 'recruit', 'veteran', 'elite'] as Seat[]).map((s) => (
+          <button key={s} class={seat === s ? 'primary' : ''} aria-pressed={seat === s} onClick={() => set(s)}>
+            {SEAT_LABEL[s]}
+          </button>
+        ))}
+      </div>
+      {seat !== 'human' && (
+        <label class="muted" style={{ display: 'block', marginTop: 8 }}>
+          AI kill team{' '}
+          <select value={teamId} onChange={(e) => set(seat, (e.currentTarget as HTMLSelectElement).value)}>
+            {playable.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p class="dim" style={{ margin: '8px 0 0' }}>
+        {seat === 'human'
+          ? 'Pass-and-play: two people share this device.'
+          : 'You are Player 1. The AI plays Player 2 with its kill team’s default roster and plays its own turns.'}
+      </p>
+    </div>
+  );
+}
+
+export function rollOffPlan({ store, teams }: PanelArgs): CommandPlan {
   const { state } = store;
   return {
     id: 'setup.rollOff',
@@ -86,8 +132,24 @@ export function rollOffPlan({ store }: PanelArgs): CommandPlan {
         icon: <IconDice size={20} />,
         onClick: () => store.dispatch({ t: 'RollOff', kind: 'initiative' }),
       },
+      // In the peek, not only the body: a resting sheet on a phone shows just the peek, and
+      // "play against the AI" must not hide below the fold. Tapping cycles the opponent; the
+      // AI's kill team is picked in the expanded sheet.
+      {
+        id: 'opponent',
+        label: `Opponent: ${SEAT_LABEL[store.seats.seats.p2]}`,
+        hint: 'Tap to change who plays Player 2. Expand the sheet to choose the AI’s kill team.',
+        onClick: () => {
+          const order: Seat[] = ['human', 'recruit', 'veteran', 'elite'];
+          const next = order[(order.indexOf(store.seats.seats.p2) + 1) % order.length]!;
+          const team = store.seats.teams.p2 ?? (store.ctx.teams.has('kasrkin') ? 'kasrkin' : undefined);
+          store.setSeats({ seats: { p1: 'human', p2: next }, teams: next === 'human' || !team ? {} : { p2: team } });
+        },
+      },
     ],
     body: (
+      <>
+      <OpponentPicker store={store} teams={teams} />
       <div class="card">
         <h2>Killzone</h2>
         <p class="muted" style={{ marginTop: 0 }}>
@@ -98,6 +160,7 @@ export function rollOffPlan({ store }: PanelArgs): CommandPlan {
           Change it from the menu before the battle begins.
         </p>
       </div>
+      </>
     ),
   };
 }
@@ -238,8 +301,10 @@ export function selectOperativesPlan(args: PanelArgs): CommandPlan {
     return {
       id: 'setup.handover',
       step: 'Setup · 3 of 3',
-      title: `Hand the device to ${LABEL[next]}`,
-      help: 'Kill teams are selected secretly. Do not look at your opponent’s screen.',
+      title: store.vsAi ? 'Choose your kill team' : `Hand the device to ${LABEL[next]}`,
+      help: store.vsAi
+        ? 'Pick your operatives. The AI picks its kill team once you have locked yours in.'
+        : 'Kill teams are selected secretly. Do not look at your opponent’s screen.',
       frame: null,
       detent: 'rest',
       modal: true,
@@ -247,7 +312,7 @@ export function selectOperativesPlan(args: PanelArgs): CommandPlan {
       actions: [
         {
           id: 'handover',
-          label: `I am ${LABEL[next]}`,
+          label: store.vsAi ? 'Choose kill team' : `I am ${LABEL[next]}`,
           tone: 'primary',
           icon: <IconHandover size={20} />,
           // Straight into the builder: the hand-over and "now choose" are one intention.
@@ -295,7 +360,7 @@ function loadoutPlan({ store, teams, ui, setUi }: PanelArgs, player: PlayerId): 
     return {
       id: 'setup.loadoutHandover',
       step: 'Setup · 3 of 3',
-      title: `Hand the device to ${LABEL[player]}`,
+      title: store.vsAi ? 'Choose equipment and a tac op' : `Hand the device to ${LABEL[player]}`,
       help: 'Equipment and tac ops are chosen secretly.',
       frame: null,
       detent: 'rest',
@@ -304,7 +369,7 @@ function loadoutPlan({ store, teams, ui, setUi }: PanelArgs, player: PlayerId): 
       actions: [
         {
           id: 'handover',
-          label: `I am ${LABEL[player]}`,
+          label: store.vsAi ? 'Continue' : `I am ${LABEL[player]}`,
           tone: 'primary',
           icon: <IconHandover size={20} />,
           onClick: () => setUi({ handedOverTo: player }),

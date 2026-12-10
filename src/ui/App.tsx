@@ -18,6 +18,11 @@
  * becomes a left rail, the log a right one, and nothing overlays the board.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { startAiDriver } from './aiDriver.ts';
+import { RulesExplainer } from './RulesExplainer.tsx';
+import { buildRuleCatalog, type RuleCatalog, type RuleRef } from '../rules/catalog.ts';
+import { explainLogEntry, explainText, humaniseLogText } from '../rules/explain.ts';
+import type { KtTeamModule } from '../teams/helpers.ts';
 import { useWindowClass } from './useMedia.ts';
 import { Board } from './Board.tsx';
 import { Sheet, type Detent } from './Sheet.tsx';
@@ -78,6 +83,10 @@ export function App() {
       setStore(s);
       setLocalStore(s);
       s.subscribe(() => force((n) => n + 1));
+      // Plays any AI seat chosen on the opponent picker (no-op for pass-and-play).
+      startAiDriver(s);
+      // Debug/test hook: the e2e suite and the browser console can reach the live store.
+      (window as unknown as { __ktStore?: Store }).__ktStore = s;
     })();
   }, []);
 
@@ -119,8 +128,22 @@ export function App() {
     () => (store ? commandPlan({ store, teams, ui, setUi }) : null),
     // The store mutates in place and notifies through `force`, so the render counter is part
     // of the key: without it the plan would be computed from a stale state object.
-    [store, teams, ui, setUi, store?.state],
+    // `store.seats` too: the opponent picker changes who plays a side without a new state.
+    [store, teams, ui, setUi, store?.state, store?.seats],
   );
+
+  /**
+   * The rules catalogue for the battle in play ("Why?"). Rebuilt when the kill teams or tac ops
+   * change, because the live hook bindings decide "applied by the app" vs "reminder".
+   */
+  const st = store?.state;
+  const catalog: RuleCatalog | null = useMemo(() => {
+    if (!store || !st) return null;
+    const ids = [st.teams.p1.teamId, st.teams.p2.teamId].filter(Boolean);
+    const data = ids.map((id) => (store.ctx.teams.get(id) as KtTeamModule | undefined)?.data).filter((d) => d !== undefined);
+    return buildRuleCatalog(data, store.ctx);
+  }, [store, st?.teams.p1.teamId, st?.teams.p2.teamId, st?.teams.p1.tacOpId, st?.teams.p2.tacOpId]);
+  const [why, setWhy] = useState<{ heading: string; quote?: string; refs: RuleRef[] } | null>(null);
 
   /**
    * A new screen picks its own detent; the player may then drag it wherever they like.
@@ -266,7 +289,22 @@ export function App() {
               {/* Turning point 0 is setup, which is not a turning point. */}
               <span class="tp">{l.tp > 0 ? `TP${l.tp}` : 'SET'}</span>
               {l.player && <span class={`who is-${l.player}`}>{PLAYER_LABEL[l.player].replace('Player ', 'P')}</span>}
-              <span>{l.text}</span>
+              <span>{catalog ? humaniseLogText(l.text, catalog) : l.text}</span>
+              {catalog && (
+                <button
+                  class="why quiet"
+                  aria-label={`Why? Rules behind: ${l.text}`}
+                  onClick={() =>
+                    setWhy({
+                      heading: 'Why did that happen?',
+                      quote: humaniseLogText(l.text, catalog),
+                      refs: explainLogEntry(l, catalog, store.ctx, state),
+                    })
+                  }
+                >
+                  ?
+                </button>
+              )}
             </div>
           ))}
       </div>
@@ -407,6 +445,21 @@ export function App() {
           </span>
         </button>
       ))}
+      {catalog && store.lastRejection && (
+        <button
+          class="quiet toast-why"
+          onClick={() => {
+            const r = store.lastRejection!;
+            setWhy({
+              heading: 'Why not?',
+              quote: r.reason,
+              refs: explainText(r.reason, catalog, store.ctx, state, r.intent as { t: string; action?: string; ployId?: string }),
+            });
+          }}
+        >
+          Why not?
+        </button>
+      )}
     </div>
   );
 
@@ -423,6 +476,7 @@ export function App() {
           <aside class="rail right">{logPane}</aside>
         </div>
         {toastLayer}
+        {why && <RulesExplainer {...why} onClose={() => setWhy(null)} onOpen={(id) => catalog?.get(id) && setWhy({ heading: 'Rule', refs: [catalog.get(id)!] })} />}
         {announcer}
         {route}
       </>
@@ -450,6 +504,7 @@ export function App() {
         </Sheet>
       </main>
       {toastLayer}
+      {why && <RulesExplainer {...why} onClose={() => setWhy(null)} onOpen={(id) => catalog?.get(id) && setWhy({ heading: 'Rule', refs: [catalog.get(id)!] })} />}
       {announcer}
       {route}
     </>

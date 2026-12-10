@@ -18,6 +18,7 @@ import { rebuildHooks } from '../core/context.ts';
 import type { GameContext } from '../core/context.ts';
 import type { Intent } from '../core/intents.ts';
 import type { GameState } from '../core/types.ts';
+import { HUMAN_SEATS, type SeatConfig } from '../ai/autopilot.ts';
 
 type Listener = () => void;
 
@@ -52,6 +53,12 @@ export class Store {
   private undoStack: { state: GameState; historyLength: number; label: string }[] = [];
   private rejectionSeq = 0;
   lastRejection: Rejection | null = null;
+  /**
+   * Who plays each side: a person at this screen, or the built-in AI (see `aiDriver.ts`).
+   * Lives on the store, not in GameState: it is about this device, not about the rules, and
+   * it survives `reset` so "new battle" keeps the same opponent.
+   */
+  seats: SeatConfig = HUMAN_SEATS;
 
   constructor(
     public state: GameState,
@@ -90,6 +97,17 @@ export class Store {
     }
     this.emit();
     return out.ok;
+  }
+
+  /** Change who plays each side (the opponent picker). */
+  setSeats(cfg: SeatConfig): void {
+    this.seats = cfg;
+    this.emit();
+  }
+
+  /** One person against the built-in AI: no pass-and-play hand-overs are needed. */
+  get vsAi(): boolean {
+    return this.seats.seats.p1 !== 'human' || this.seats.seats.p2 !== 'human';
   }
 
   /** True when there is something to take back. */

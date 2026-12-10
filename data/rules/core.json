@@ -1,0 +1,412 @@
+{
+  "version": "kt24-core-2026-12",
+  "note": "Plain-language SUMMARIES written for this app's tutorial layer, not official wording. Where the engine quotes a rule in a code comment, the summary follows that quote. Team rules, actions, weapon rules with printed text, and ops use their own verbatim text from data/teams, src/core/actions.ts and data/ops instead. When the rules change, edit this file: ids are stable, `patterns` are matched against battle-log lines (JavaScript regex, case-insensitive).",
+  "rules": [
+    {
+      "id": "core.turning-point",
+      "title": "Turning points",
+      "summary": "A battle lasts four turning points. Each one has a strategy phase (initiative, ready step, gambits) followed by a firefight phase in which the players alternate activating their operatives.",
+      "patterns": [
+        "^Turning point \\d",
+        "^End of turning point",
+        "^Battle begins"
+      ]
+    },
+    {
+      "id": "core.initiative",
+      "title": "Initiative",
+      "summary": "At the start of each turning point the players roll off; the winner decides who has initiative. The player with initiative uses the first strategic gambit and activates first in the firefight phase.",
+      "patterns": [
+        "roll-off",
+        "has initiative",
+        "decide who has initiative",
+        "^chooseInitiative"
+      ],
+      "decisionKinds": [
+        "chooseInitiative"
+      ]
+    },
+    {
+      "id": "core.initiative-cards",
+      "title": "Initiative cards (Approved Ops)",
+      "summary": "In Approved Ops games, the player who loses the initiative roll-off gains an initiative card they can play in a later roll-off, such as re-rolling their roll or adding to it.",
+      "patterns": [
+        "initiative card",
+        "^initiativeCard",
+        "^Initiative \\(\\d+ vs \\d+\\)",
+        "gains the [^ ]+ initiative card"
+      ],
+      "decisionKinds": [
+        "initiativeCard"
+      ],
+      "related": [
+        "op.initiative-cards"
+      ]
+    },
+    {
+      "id": "core.ready-step",
+      "title": "Ready step and command points",
+      "summary": "In the ready step every operative becomes ready again and each player gains command points (CP). CP pay for strategy and firefight ploys.",
+      "patterns": [
+        "^Ready step"
+      ]
+    },
+    {
+      "id": "core.gambits",
+      "title": "Strategic gambits",
+      "summary": "After the ready step, starting with the player who has initiative, players alternate using one strategic gambit (usually a strategy ploy, paid for with CP) or passing, until both have passed.",
+      "patterns": [
+        "STRATEGIC GAMBIT",
+        "^pass gambit",
+        "passes? (the )?gambit"
+      ]
+    },
+    {
+      "id": "core.firefight",
+      "title": "Firefight phase and activations",
+      "summary": "Players alternate activating one ready operative at a time. An activation starts by choosing the operative's order (Engage or Conceal); it then spends its action points (APL) on actions and becomes expended.",
+      "patterns": [
+        "^Firefight phase",
+        " activates \\((engage|conceal)\\)",
+        " is expended$"
+      ]
+    },
+    {
+      "id": "core.orders",
+      "title": "Engage and Conceal orders",
+      "summary": "Engage: the operative can act normally but can be targeted whenever it is visible. Conceal: it cannot Shoot (unless the weapon is Silent), Charge or go on Guard, but while it is in cover it cannot be selected as a valid target.",
+      "patterns": [
+        "\\((engage|conceal)\\)",
+        "Conceal order"
+      ]
+    },
+    {
+      "id": "core.apl",
+      "title": "Action points (APL)",
+      "summary": "An operative's APL is how many action points it has to spend in its activation. Most actions cost 1AP, and an operative usually cannot perform the same action more than once per activation.",
+      "patterns": [
+        "\\bAPL\\b",
+        "\\d+AP\\b"
+      ]
+    },
+    {
+      "id": "core.counteract",
+      "title": "Counteract",
+      "summary": "When you have no ready operatives left but your opponent still does, you can counteract between their activations: an expended operative with an Engage order performs one 1AP action (and can move no more than 2\"). Each operative can counteract once per turning point.",
+      "patterns": [
+        " counteracts",
+        "^counteract with",
+        "decline counteract"
+      ]
+    },
+    {
+      "id": "core.control-range",
+      "title": "Control range",
+      "summary": "An operative's control range is the area visible to it and within 1\" of it. Enemy operatives within each other's control range are engaged: they cannot move freely, Reposition or Shoot normally, and must Fall Back or Fight.",
+      "patterns": [
+        "control range",
+        "engaged"
+      ]
+    },
+    {
+      "id": "core.objective-control",
+      "title": "Controlling objective markers",
+      "summary": "An objective marker is contested by operatives that have it within their control range. A player controls it when the total APL of their operatives contesting it is greater than their opponent's.",
+      "patterns": [
+        " secures obj",
+        "objective markers? (secured|controlled)",
+        "controls? (the )?objective"
+      ]
+    },
+    {
+      "id": "core.valid-target",
+      "title": "Valid targets and visibility",
+      "summary": "To shoot, the target must be visible (a line can be drawn from the shooter's head to any part of the target miniature) and must not be a Conceal operative in cover. Engaged targets can only be shot with extra restrictions.",
+      "patterns": [
+        "not a valid target",
+        "not visible",
+        "cannot see"
+      ]
+    },
+    {
+      "id": "core.cover",
+      "title": "Cover",
+      "summary": "A target is in cover when intervening terrain is within its control range (visible to it and within 1\"), unless the shooter is within 2\" of it. A Conceal operative in cover cannot be targeted; an Engage operative in cover can be, but gets a cover save: it retains one defence die as a normal success without rolling it.",
+      "patterns": [
+        "cover save",
+        "in cover",
+        "\\bcover\\b"
+      ]
+    },
+    {
+      "id": "core.obscured",
+      "title": "Obscured",
+      "summary": "A target is obscured when intervening Heavy terrain is more than 1\" from both the shooter and the target. The attacker must discard one success of their choice, and all of their critical successes count as normal successes. The same terrain cannot give both cover and obscured; the defender picks one.",
+      "patterns": [
+        "obscured"
+      ]
+    },
+    {
+      "id": "core.vantage",
+      "title": "Vantage",
+      "summary": "Shooting down from Vantage terrain at a target at least 2\" lower: an Engage target gives the shooter Accurate 1 (Accurate 2 if 4\" or more lower), and a Conceal target cannot use Light terrain to avoid being targeted (it keeps any cover save). For obscured, Heavy terrain connected to the Vantage terrain either operative is on is ignored.",
+      "patterns": [
+        "vantage"
+      ]
+    },
+    {
+      "id": "core.shoot-sequence",
+      "title": "Shooting",
+      "summary": "Pick a ranged weapon and a valid target. The attacker rolls attack dice equal to the weapon's Atk: each result equal to or above its Hit is a success, a 6 is a critical success. The defender rolls three defence dice against their Save. Each defence success blocks an attack success (two normals can block a critical); unblocked successes inflict the weapon's normal or critical Damage.",
+      "patterns": [
+        " shoots ",
+        "^Attack dice",
+        "unblocked",
+        "^shoot "
+      ]
+    },
+    {
+      "id": "core.defence-dice",
+      "title": "Defence dice and allocating saves",
+      "summary": "The defender rolls three defence dice (fewer with Piercing). Each result equal to or above the Save stat is a success, a 6 is critical. A normal save blocks a normal hit, a critical save blocks a normal or critical hit, and two normal saves together can block a critical hit.",
+      "patterns": [
+        "^Defence dice",
+        "^Allocate defence",
+        "^allocateDefence"
+      ],
+      "decisionKinds": [
+        "allocateDefence"
+      ]
+    },
+    {
+      "id": "core.fight-sequence",
+      "title": "Fighting",
+      "summary": "Both operatives roll attack dice for their melee weapons, then take turns resolving one success at a time, starting with the attacker. Each success either strikes (inflicting its damage) or blocks one of the opponent's unresolved successes (a normal blocks a normal, a critical blocks either).",
+      "patterns": [
+        " fights ",
+        "\\bstrikes?\\b",
+        "\\bblocks?\\b",
+        "^fight "
+      ]
+    },
+    {
+      "id": "core.weapon-rules",
+      "title": "Weapon rules",
+      "summary": "Many weapons have rules printed after their profile (Lethal, Piercing, Severe and so on). Some change how you roll, others let you change retained dice afterwards; tap a weapon rule for what it does.",
+      "patterns": [
+        "weapon rules",
+        "^retention:"
+      ],
+      "decisionKinds": [
+        "retention"
+      ]
+    },
+    {
+      "id": "core.rerolls",
+      "title": "Re-rolls",
+      "summary": "A die can never be re-rolled more than once. Weapon rules (Balanced, Ceaseless, Relentless) and ploys such as Command Re-roll let you re-roll specific dice before results are retained.",
+      "patterns": [
+        "^Re-rolled",
+        "^reroll:",
+        "re-roll"
+      ],
+      "decisionKinds": [
+        "reroll"
+      ]
+    },
+    {
+      "id": "core.command-reroll",
+      "title": "Command Re-roll",
+      "summary": "A universal firefight ploy (1CP): after rolling your attack or defence dice, re-roll one of them.",
+      "patterns": [
+        "^Command Re-roll"
+      ]
+    },
+    {
+      "id": "core.damage",
+      "title": "Damage, injured and incapacitated",
+      "summary": "Damage reduces an operative's wounds. Below half its starting wounds it is injured: subtract 2\" from its Move and worsen the Hit stat of its weapons by 1. At 0 wounds it is incapacitated and removed from the killzone.",
+      "patterns": [
+        " takes \\d+ damage",
+        " is incapacitated",
+        " is removed from the killzone",
+        "injured"
+      ]
+    },
+    {
+      "id": "core.movement",
+      "title": "Movement",
+      "summary": "Moving operatives cannot pass through other operatives or move within control range of enemies unless the action allows it. Climbing, dropping and jumping between terrain each have their own costs; Accessible and Insignificant terrain can be moved through.",
+      "patterns": [
+        "\\bclimb",
+        "\\bdrop(s|ping)?\\b",
+        "\\bjump"
+      ]
+    },
+    {
+      "id": "core.deployment",
+      "title": "Setup and deployment",
+      "summary": "Players roll off; the winner chooses a drop zone. Each player then selects operatives, equipment and a tac op, and the players alternate deploying operatives wholly within their drop zone.",
+      "patterns": [
+        " deploys$",
+        "drop zone",
+        "operatives selected",
+        "^Secretly select your primary op"
+      ]
+    },
+    {
+      "id": "core.ops",
+      "title": "Victory points: crit op, tac op and kill op",
+      "summary": "Each player scores VP from the shared crit op (objective play), their own secret tac op (chosen from their kill team's archetypes) and the kill op (based on how many enemy operatives they incapacitate). Each is worth up to 6VP.",
+      "patterns": [
+        "^Final score",
+        "VP$",
+        "^Battle ends"
+      ]
+    },
+    {
+      "id": "core.primary-op",
+      "title": "Primary op",
+      "summary": "At the start of the battle each player secretly picks crit, tac or kill op as their primary op. At the end of the battle it is revealed and they score half of that op's VP again, rounding up.",
+      "patterns": [
+        "^Primary op ",
+        "^primaryOp",
+        "primary op"
+      ],
+      "decisionKinds": [
+        "primaryOp"
+      ]
+    },
+    {
+      "id": "core.guard",
+      "title": "Guard and On Guard interrupts",
+      "summary": "In Close Quarters killzones, an Engage operative can go on Guard. While on Guard it can interrupt an enemy activation to shoot or fight that enemy, then it is no longer on Guard.",
+      "patterns": [
+        "\\bguard\\b",
+        "^interrupt"
+      ]
+    }
+  ],
+  "weaponRules": [
+    {
+      "id": "Accurate",
+      "title": "Accurate x",
+      "summary": "You can retain up to x attack dice as normal successes without rolling them."
+    },
+    {
+      "id": "Balanced",
+      "title": "Balanced",
+      "summary": "You can re-roll one of your attack dice."
+    },
+    {
+      "id": "Blast",
+      "title": "Blast x",
+      "summary": "After shooting the target, also shoot each other operative visible to and within x\" of it, friendly operatives included."
+    },
+    {
+      "id": "Brutal",
+      "title": "Brutal",
+      "summary": "In a fight, your opponent can only block your successes with critical successes."
+    },
+    {
+      "id": "Ceaseless",
+      "title": "Ceaseless",
+      "summary": "You can re-roll any of your attack dice that show one particular result (for example, all your 2s)."
+    },
+    {
+      "id": "Devastating",
+      "title": "Devastating x",
+      "summary": "Each critical success you retain immediately inflicts x damage on the target (with a distance, on each operative within that distance of it)."
+    },
+    {
+      "id": "Heavy",
+      "title": "Heavy",
+      "summary": "Cannot be used in an activation in which the operative moved, and the operative cannot move afterwards in that activation (variants such as Heavy (Dash only) allow that one move)."
+    },
+    {
+      "id": "Hot",
+      "title": "Hot",
+      "summary": "After using the weapon, roll a D6: if it is lower than the weapon's Hit stat, the operative suffers damage equal to twice the result."
+    },
+    {
+      "id": "Lethal",
+      "title": "Lethal x+",
+      "summary": "Your attack results of x or higher are critical successes."
+    },
+    {
+      "id": "Limited",
+      "title": "Limited x",
+      "summary": "The weapon can only be used x times per battle."
+    },
+    {
+      "id": "Piercing",
+      "title": "Piercing x",
+      "summary": "The defender collects x fewer defence dice."
+    },
+    {
+      "id": "PiercingCrits",
+      "title": "Piercing Crits x",
+      "summary": "Piercing x applies only if you retain any critical successes."
+    },
+    {
+      "id": "Punishing",
+      "title": "Punishing",
+      "summary": "If you retain any critical successes, you can retain one of your fails as a normal success."
+    },
+    {
+      "id": "Range",
+      "title": "Range x",
+      "summary": "Only operatives within x\" can be targeted."
+    },
+    {
+      "id": "Relentless",
+      "title": "Relentless",
+      "summary": "You can re-roll any of your attack dice."
+    },
+    {
+      "id": "Rending",
+      "title": "Rending",
+      "summary": "If you retain any critical successes, you can change one of your normal successes into a critical success."
+    },
+    {
+      "id": "Saturate",
+      "title": "Saturate",
+      "summary": "The defender cannot retain cover saves."
+    },
+    {
+      "id": "Seek",
+      "title": "Seek",
+      "summary": "Enemy operatives cannot use terrain to avoid being selected as a valid target; they keep any cover save."
+    },
+    {
+      "id": "SeekLight",
+      "title": "Seek Light",
+      "summary": "As Seek, but only Light terrain is ignored."
+    },
+    {
+      "id": "Severe",
+      "title": "Severe",
+      "summary": "If you retain no critical successes, you can change one of your normal successes into a critical success."
+    },
+    {
+      "id": "Shock",
+      "title": "Shock",
+      "summary": "The first time you strike with a critical success in a fight, also discard one of your opponent's unresolved normal successes (or a critical success if there are none)."
+    },
+    {
+      "id": "Silent",
+      "title": "Silent",
+      "summary": "The operative can Shoot with this weapon while it has a Conceal order."
+    },
+    {
+      "id": "Stun",
+      "title": "Stun",
+      "summary": "If you retain any critical successes, subtract 1 from the target's APL until the end of its next activation."
+    },
+    {
+      "id": "Torrent",
+      "title": "Torrent x",
+      "summary": "Also shoot any number of other valid targets within x\" of the first target."
+    }
+  ]
+}

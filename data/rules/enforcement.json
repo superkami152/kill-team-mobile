@@ -1,0 +1,9 @@
+{
+  "note": "How the rules catalogue decides whether the engine applies a team rule or only shows it as a reminder. By default a rule counts as applied when a live hook binding's id starts with the rule id. `aliases` lists extra binding-id prefixes for rules whose hooks use a different id; `engine` / `reminder` force the answer where the binding check gets it wrong (e.g. a rule implemented inline rather than through a hook). Review this file after a team rules update.",
+  "aliases": {
+    "angel-of-death.rule.chapter-tactics": ["aod.tactic"],
+    "kasrkin.rule.skill-at-arms": ["kasrkin.skill"]
+  },
+  "engine": [],
+  "reminder": []
+}
