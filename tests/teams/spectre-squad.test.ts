@@ -1366,7 +1366,7 @@ describe('Reminder-only clauses are honestly reported', () => {
     expect(res.reason).toContain('drop zone');
   });
 
-  it('Prepared Killzone cannot be honoured: a fifth equipment option is refused by the reducer', () => {
+  it('Prepared Killzone: a fifth equipment option, which must be an Ammo Cache or an equipment terrain feature', () => {
     expect(ability(C.guide, `${C.guide}.prepared-killzone`)).toContain('one additional equipment option');
     const { ctx, state } = setup({ picks: [C.sergeant, C.guide] });
     const res = reduce(
@@ -1378,8 +1378,18 @@ describe('Reminder-only clauses are honestly reported', () => {
       },
       ctx,
     );
-    expect(res.ok).toBe(false);
-    expect(res.reason).toContain('four equipment options');
+    expect(res.ok).toBe(true);
+    const wrong = reduce(
+      state,
+      {
+        t: 'SelectEquipment',
+        player: 'p1',
+        equipment: [EQ.sniperOverwatch, EQ.tvidFeed, EQ.starshellFlare, EQ.advancedCamouflage, 'eq.utilityGrenades'],
+      },
+      ctx,
+    );
+    expect(wrong.ok).toBe(false);
+    expect(wrong.reason).toContain('must be an Ammo Cache or an equipment terrain feature');
   });
 });
 

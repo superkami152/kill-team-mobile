@@ -151,7 +151,6 @@ const AB_BEAM = 'hearthkyn-salvager.gunner.beam';
 const AB_JUMP_PACK = 'hearthkyn-salvager.jump-pack-warrior.jump-pack';
 const AB_FORCE_IMPACT = 'hearthkyn-salvager.jump-pack-warrior.force-impact';
 const AB_TACTICIAN = 'hearthkyn-salvager.kognit-ar.tactician';
-const AB_WELL_SUPPLIED = 'hearthkyn-salvager.lugger.well-supplied';
 const AB_IVE_GOT_IT = 'hearthkyn-salvager.lugger.ive-got-it';
 const AB_SECURE_SALVAGE = 'hearthkyn-salvager.warrior.secure-salvage';
 
@@ -1298,7 +1297,6 @@ function equipment(reg: HookRegistry, T: TeamHooks): void {
 
 /** The three clauses this hook surface cannot express, with the reason, for the UI and the docs. */
 export const REMINDER_ONLY: Record<string, string> = {
-  [AB_WELL_SUPPLIED]: 'the reducer caps equipment at four options before onSelectEquipment is emitted',
   [EQ_CLIMBING_RIGS]: 'onMoveRules is declared but never emitted, so a move leg’s climb/drop cost cannot be changed',
   [EQ_WRIT_OF_CLAIM]: 'initiativeRollModifiers.rerollOffered is never consulted by rollInitiative',
   [ACT_SPOT]: 'the printed effect list is truncated out of the JSON (the text ends at "If you do:")',

@@ -6,7 +6,7 @@
  * keeps the reducer free of cycles (ops modules import state/actions, which the reducer
  * also imports) and lets a test build a stripped-down context when it wants one.
  */
-import { makeContext, type GameContext, type PlaceEquipmentIntent } from './context.ts';
+import { makeContext, type EquipmentDef, type GameContext, type PlaceEquipmentIntent } from './context.ts';
 import { ALL_OPS, opsMap, initOps, resolveOpDecision, scoreEndOfBattle, scoreEndOfTurningPoint } from './ops/index.ts';
 import { beginInitiative, grantSetupRerollCard } from './ops/initiativeCards.ts';
 import { equipmentMap, equipmentToAct, placeEquipment } from './equipment/index.ts';
@@ -29,6 +29,11 @@ export function createGameContext(setup: GameSetup): GameContext {
 
   ctx.ops = opsMap();
   ctx.equipment = equipmentMap();
+  // Faction equipment lives on each team module. Without this only the universal options
+  // existed, so no kill team could ever select (or be shown) its own equipment.
+  for (const team of setup.teams ?? []) {
+    for (const def of (team as { equipmentDefs?: EquipmentDef[] }).equipmentDefs ?? []) ctx.equipment.set(def.id, def);
+  }
 
   // --- seams the reducer and the decision layer call through ---------------
   ctx.scoreEndOfTurningPoint = (c, s) => scoreEndOfTurningPoint(c, s);

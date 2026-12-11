@@ -5,6 +5,7 @@
  * deploys two kill teams on a map and hands back a battle that is ready to activate — so each
  * rule test can set up the exact board position the printed rule describes.
  */
+import { equipmentMap } from '../../src/core/equipment/index.ts';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeContext, type GameContext } from '../../src/core/context.ts';
@@ -55,6 +56,9 @@ export function teamContext(modules: KtTeamModule[], opts: { seed?: number; scri
     for (const card of mod.datacards) ctx.datacards.set(card.id, card);
     for (const eq of mod.equipmentDefs) ctx.equipment.set(eq.id, eq);
   }
+  // The universal options, as createGameContext registers them, so a test can mix faction
+  // and universal equipment the way a real roster does.
+  for (const [id, def] of equipmentMap()) if (!ctx.equipment.has(id)) ctx.equipment.set(id, def);
   const map = testMap();
   ctx.maps.set(map.id, map);
   return ctx;

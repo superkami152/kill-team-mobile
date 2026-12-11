@@ -856,7 +856,7 @@ describe('DEATHWATCH datacard abilities', () => {
     expect(ability(MARKSMAN, 'deathwatch.marksman-veteran.vigilant-marksman')).toContain('it cannot counteract during that turning point');
   });
 
-  it('WATCH SERGEANT › Adaptable Armoury is REMINDER-ONLY: the reducer caps equipment at four', () => {
+  it('WATCH SERGEANT › Adaptable Armoury: "select one additional equipment option" allows a fifth, not a sixth', () => {
     const { ctx, state } = setup();
     expect(ability(SERGEANT, 'deathwatch.watch-sergeant.adaptable-armoury')).toContain('one additional equipment option');
     const out = reduce(
@@ -874,8 +874,26 @@ describe('DEATHWATCH datacard abilities', () => {
       },
       ctx,
     );
-    expect(out.ok).toBe(false);
-    expect(out.reason).toMatch(/four equipment options/);
+    expect(out.ok).toBe(true);
+    expect(out.state.teams.p1.equipment).toHaveLength(5);
+    const six = reduce(
+      state,
+      {
+        t: 'SelectEquipment',
+        player: 'p1',
+        equipment: [
+          'deathwatch.eq.digital-weapons',
+          'deathwatch.eq.sanctus-v-bioscryer-cuffs',
+          'deathwatch.eq.scrutavore-servo-thrall',
+          'deathwatch.eq.ammunition-reserve',
+          'eq.utilityGrenades',
+          'eq.ammoCache',
+        ],
+      },
+      ctx,
+    );
+    expect(six.ok).toBe(false);
+    expect(six.reason).toMatch(/up to 5 equipment options .*Adaptable Armoury/);
   });
 });
 

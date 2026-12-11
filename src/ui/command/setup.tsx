@@ -18,6 +18,7 @@ import { canDeployAt } from '../../core/reducer.ts';
 import { pointInPoly } from '../../core/geometry.ts';
 import { deployBatchRemaining, deployToAct } from '../../core/phases.ts';
 import { availableOps } from '../../core/game.ts';
+import { equipmentAllowance, equipmentSelectionProblem } from '../../core/equipment/allowance.ts';
 import { opLabel } from '../../core/ops/common.ts';
 import { otherPlayer, type BaseShape, type PlayerId, type Poly, type Vec2 } from '../../core/types.ts';
 import {
@@ -389,14 +390,18 @@ function loadoutPlan({ store, teams, ui, setUi }: PanelArgs, player: PlayerId): 
   );
   const tacOpId = ui.tacOpId;
 
+  /** Four options, plus one per "select one additional equipment option" ability in the roster. */
+  const allowance = equipmentAllowance(ctx, state, player);
+  const max = allowance.max;
+  const problem = chosen.length > 0 ? equipmentSelectionProblem(ctx, state, player, chosen) : null;
   const toggle = (id: string) =>
-    setUi({ equipment: chosen.includes(id) ? chosen.filter((e) => e !== id) : chosen.length >= 4 ? chosen : [...chosen, id] });
+    setUi({ equipment: chosen.includes(id) ? chosen.filter((e) => e !== id) : chosen.length >= max ? chosen : [...chosen, id] });
 
   return {
     id: 'setup.loadout',
     step: 'Setup · 3 of 3',
     title: `${LABEL[player]} — equipment and tac op`,
-    help: `Choose up to four equipment options and exactly one tac op for ${teamData?.name ?? 'your kill team'}. Both are secret until the battle ends.`,
+    help: `Choose up to ${max === 4 ? 'four' : max} equipment options (faction and universal together) and exactly one tac op for ${teamData?.name ?? 'your kill team'}. Both are secret until the battle ends.`,
     frame: null,
     detent: 'half',
     modal: true,
@@ -408,13 +413,13 @@ function loadoutPlan({ store, teams, ui, setUi }: PanelArgs, player: PlayerId): 
           ? `Confirm — ${opLabel(tacOpId)}${chosen.length > 0 ? ` + ${chosen.length} equipment` : ''}`
           : 'Pick a tac op to continue',
         tone: 'primary',
-        disabled: !tacOpId,
-        hint: tacOpId ? undefined : 'A tac op is required — it is how your kill team scores.',
+        disabled: !tacOpId || problem !== null,
+        hint: problem ?? (tacOpId ? undefined : 'A tac op is required — it is how your kill team scores.'),
         // No tick on a control that has not been satisfied: it reads as already done.
         ...(tacOpId ? { icon: <IconCheck size={20} /> } : {}),
         onClick: () => {
           if (!tacOpId) return;
-          if (chosen.length > 0) store.dispatch({ t: 'SelectEquipment', player, equipment: chosen });
+          if (chosen.length > 0 && !store.dispatch({ t: 'SelectEquipment', player, equipment: chosen })) return;
           store.dispatch({ t: 'SelectTacOp', player, tacOpId });
           setUi({ handedOverTo: undefined, equipment: undefined, tacOpId: undefined });
         },
@@ -438,26 +443,50 @@ function loadoutPlan({ store, teams, ui, setUi }: PanelArgs, player: PlayerId): 
           ))}
         </div>
         <p class="section-title" style={{ marginTop: 16 }}>
-          Equipment — up to four ({chosen.length}/4)
+          Equipment — up to {max} ({chosen.length}/{max})
         </p>
-        <div class="actions equipment-options">
-          {equipment.map((e) => (
-            <button
-              key={e.id}
-              aria-pressed={chosen.includes(e.id)}
-              disabled={!chosen.includes(e.id) && chosen.length >= 4}
-              onClick={() => toggle(e.id)}
-            >
-              <span style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
-                <span class="entry-name">{e.name}</span>
-                <span class="entry-meta" title={e.text}>
-                  {e.text}
-                </span>
-              </span>
-              {chosen.includes(e.id) && <IconCheck size={20} />}
-            </button>
-          ))}
-        </div>
+        {allowance.extra.map((x) => (
+          <p key={x.ruleId} class="muted" style={{ margin: '0 0 8px' }}>
+            +1 from {x.operativeName}’s {x.ruleName}
+            {x.restriction ? ` (it must be ${x.restriction})` : ''}.
+          </p>
+        ))}
+        {problem && (
+          <p class="muted" role="alert" style={{ margin: '0 0 8px', color: 'var(--danger)' }}>
+            {problem}
+          </p>
+        )}
+        {(
+          [
+            ['Faction equipment', faction],
+            ['Universal equipment', universal],
+          ] as const
+        ).map(([heading, list]) => (
+          <div key={heading} class={heading === 'Faction equipment' ? 'equipment-group faction' : 'equipment-group universal'}>
+            <p class="section-title" style={{ marginTop: 8 }}>
+              {heading}
+            </p>
+            {list.length === 0 && <p class="dim">None for this kill team.</p>}
+            <div class="actions equipment-options">
+              {list.map((e) => (
+                <button
+                  key={e.id}
+                  aria-pressed={chosen.includes(e.id)}
+                  disabled={!chosen.includes(e.id) && chosen.length >= max}
+                  onClick={() => toggle(e.id)}
+                >
+                  <span style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
+                    <span class="entry-name">{e.name}</span>
+                    <span class="entry-meta" title={e.text}>
+                      {e.text}
+                    </span>
+                  </span>
+                  {chosen.includes(e.id) && <IconCheck size={20} />}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
       </>
     ),
   };

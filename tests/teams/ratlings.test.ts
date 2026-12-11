@@ -347,7 +347,7 @@ describe('FIXER', () => {
     expect(out.ok).toBe(false);
   });
 
-  it('Munitorum Contacts is REMINDER-ONLY: the reducer caps equipment at four before any hook', () => {
+  it('Munitorum Contacts: "select one additional equipment option" allows a fifth', () => {
     expect(ability(CARD.fixer, A.munitorumContacts)).toContain('one additional equipment option');
     const { ctx, state } = setup();
     const out = reduce(
@@ -355,8 +355,8 @@ describe('FIXER', () => {
       { t: 'SelectEquipment', player: 'p1', equipment: [EQ.purloinedRations, EQ.stolenGoods, EQ.luckyRound, EQ.improvisedArmour, 'eq.mines'] },
       ctx,
     );
-    expect(out.ok).toBe(false);
-    expect(out.reason).toContain('four equipment options');
+    expect(out.ok).toBe(true);
+    expect(out.state.teams.p1.equipment).toContain('eq.mines');
   });
 });
 

@@ -52,7 +52,9 @@ async function setUpToDeployment(page: Page, opts: { equipment?: boolean } = {})
     await expect(promptTitle(page)).toContainText(/equipment and tac op/i);
     await page.locator('.tac-ops button').first().click();
     if (opts.equipment) {
-      const pick = page.locator('.equipment-options button:not([disabled])').first();
+      // A universal option: the first one is a marker set up on the board (faction equipment,
+      // listed first, is mostly rules that are never placed).
+      const pick = page.locator('.equipment-group.universal .equipment-options button:not([disabled])').first();
       if (await pick.count()) await pick.click();
     }
     const confirm = page.getByRole('button', { name: /^Confirm — / });

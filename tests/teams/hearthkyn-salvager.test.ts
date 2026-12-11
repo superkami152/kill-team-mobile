@@ -9,6 +9,7 @@ import { addAutoNormal, addRolled, newPool, successes, type DicePool } from '../
 import { zeroStatMods, type AttackContext } from '../../src/core/hooks.ts';
 import { gambitOptions } from '../../src/core/phases.ts';
 import { reduce } from '../../src/core/reducer.ts';
+import { equipmentAllowance } from '../../src/core/equipment/allowance.ts';
 import { advanceFight, startFight } from '../../src/core/sequences/fight.ts';
 import { effectiveRules } from '../../src/core/sequences/shoot.ts';
 import {
@@ -1483,14 +1484,12 @@ describe('LUGGER and WARRIOR abilities', () => {
     expect(actionCost(ctx, state, lugger, getAction('Reposition')!)).toBe(1);
   });
 
-  it('Well Supplied is reminder-only — the reducer refuses a fifth equipment option before any hook', () => {
+  it('Well Supplied — "select one additional equipment option" raises the allowance to five', () => {
     const { ctx, state } = setup();
-    const five = ['a', 'b', 'c', 'd', 'e'];
-    const out = reduce(state, { t: 'SelectEquipment', player: 'p1', equipment: five }, ctx);
-    expect(out.ok).toBe(false);
-    expect(out.reason).toBe('you can select up to four equipment options');
     expect(abilityText(LUGGER, 'hearthkyn-salvager.lugger.well-supplied')).toContain('one additional equipment option');
-    expect(REMINDER_ONLY['hearthkyn-salvager.lugger.well-supplied']).toContain('caps equipment at four');
+    const lugger = state.teams.p1.operativeIds.some((id) => state.operatives[id]!.datacardId === LUGGER);
+    expect(equipmentAllowance(ctx, state, 'p1').max).toBe(lugger ? 5 : 4);
+    expect(REMINDER_ONLY['hearthkyn-salvager.lugger.well-supplied']).toBeUndefined();
   });
 
   it('Secure Salvage: "subtract 1 from the damage inflicted on it from one success" while it contests a marker', () => {

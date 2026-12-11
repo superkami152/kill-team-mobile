@@ -2,6 +2,8 @@
  * `reduce(state, intent, ctx)` — the ONLY way GameState changes.
  * Illegal intents are rejected into state.rejected + the log; nothing throws.
  */
+// Pure (type-only imports): the allowance reads datacards, so it keeps the reducer cycle-free.
+import { equipmentSelectionProblem } from './equipment/allowance.ts';
 import { actionCost, availableActions, getAction } from './actions.ts';
 import { resolveDecision } from './decisions.ts';
 import { rebuildHooks, terrain, type GameContext } from './context.ts';
@@ -150,10 +152,9 @@ export function reduce(state: GameState, intent: Intent, ctx: GameContext): Redu
     }
 
     case 'SelectEquipment': {
-      if (intent.equipment.length > 4) return fail('you can select up to four equipment options');
-      if (new Set(intent.equipment).size !== intent.equipment.length)
-        return fail('each equipment option can only be selected once per player');
-      for (const id of intent.equipment) if (!ctx.equipment.has(id)) return fail(`unknown equipment '${id}'`);
+      // Up to four, plus "select one additional equipment option" abilities in the roster.
+      const problem = equipmentSelectionProblem(ctx, next, intent.player, intent.equipment);
+      if (problem) return fail(problem);
       next.teams[intent.player].equipment = [...intent.equipment];
       rebuildHooks(ctx, next);
       ctx.hooks.emit('onSelectEquipment', next, { state: next, player: intent.player, equipment: intent.equipment });
