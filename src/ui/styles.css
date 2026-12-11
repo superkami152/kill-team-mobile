@@ -1623,3 +1623,24 @@ details.disclosure pre {
   line-height: var(--lh);
   margin: 4px 0 0;
 }
+
+/* Ploys and gambits: read the card, then use it. */
+.ploy-sheet {
+  z-index: 60;
+}
+.ploy-text {
+  white-space: pre-wrap;
+  line-height: var(--lh);
+  margin: var(--s3) 0 0;
+}
+.ploy-hint {
+  margin: 0 0 var(--s2);
+  font-size: var(--t-xs);
+}
+.ploy-picker .entry-meta {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+}

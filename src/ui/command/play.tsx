@@ -15,6 +15,7 @@
  * Nothing here decides a rule. Legality comes from `availableActions`, `validTargets`,
  * `reachableCells` and `validateMove`; the answers are only ever *rendered* here.
  */
+import { PloyPicker, type PloyChoice } from './PloyPicker.tsx';
 import { actionAvailability, actionTargetOptions, getAction } from '../../core/actions.ts';
 import type { ActionParams } from '../../core/intents.ts';
 import {
@@ -123,15 +124,12 @@ export function strategyPlan({ store }: PlayArgs): CommandPlan {
     ],
     body:
       options.length > 0 ? (
-        <div class="actions">
-          <p class="section-title">Available gambits</p>
-          {options.map((o: { id: string; name?: string; label?: string; cp?: number }) => (
-            <button key={o.id} onClick={() => store.dispatch({ t: 'UseGambit', player: toAct, gambitId: o.id })}>
-              {o.name ?? o.label ?? o.id}
-              {typeof o.cp === 'number' && o.cp > 0 ? ` · ${o.cp}CP` : ''}
-            </button>
-          ))}
-        </div>
+        <PloyPicker
+          heading={`Available gambits · ${state.teams[toAct].cp} CP`}
+          kind="Strategic gambit"
+          items={options.map((o) => gambitChoice(ctx, state, toAct, o))}
+          onUse={(id) => store.dispatch({ t: 'UseGambit', player: toAct, gambitId: id })}
+        />
       ) : (
         <p class="dim">No gambit is available to {LABEL[toAct]} this turning point.</p>
       ),
@@ -541,36 +539,53 @@ function PloyList({ store, player }: { store: Store; player: PlayerId }) {
   const team = state.teams[player];
   const ploys = (ctx.teams.get(team.teamId)?.ploys ?? []).filter((p) => p.kind === 'firefight');
   if (ploys.length === 0) return null;
+  const items: PloyChoice[] = ploys.map((ply) => {
+    const used = team.ploysUsedTP.includes(ply.id);
+    const usable = ply.usable?.(state, player);
+    const blockedReason = used
+      ? 'already used this turning point'
+      : team.cp < ply.cp
+        ? `needs ${ply.cp}CP, you have ${team.cp}`
+        : usable && !usable.ok
+          ? usable.reason || 'its conditions are not met'
+          : undefined;
+    return { id: ply.id, name: ply.name, cp: ply.cp, text: ply.text, blockedReason };
+  });
   return (
-    <div class="actions">
-      <p class="section-title">Firefight ploys · {team.cp} CP</p>
-      {ploys.map((ply) => {
-        const used = team.ploysUsedTP.includes(ply.id);
-        const usable = ply.usable?.(state, player);
-        const ok = !used && team.cp >= ply.cp && (usable?.ok ?? true);
-        const why = used
-          ? 'already used this turning point'
-          : team.cp < ply.cp
-            ? `needs ${ply.cp}CP, you have ${team.cp}`
-            : (usable?.reason ?? '');
-        return (
-          <button
-            key={ply.id}
-            class={ok ? undefined : 'is-blocked'}
-            disabled={!ok}
-            onClick={() => store.dispatch({ t: 'UsePloy', player, ployId: ply.id })}
-          >
-            <span style={{ flex: 1, textAlign: 'left', minWidth: 0 }}>
-              <span class="entry-name">
-                {ply.name} · {ply.cp}CP
-              </span>
-              <span class={`entry-meta${ok ? '' : ' why'}`}>{ok ? ply.text : why}</span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
+    <PloyPicker
+      heading={`Firefight ploys · ${team.cp} CP`}
+      kind="Firefight ploy"
+      items={items}
+      onUse={(id) => store.dispatch({ t: 'UsePloy', player, ployId: id })}
+    />
   );
+}
+
+/**
+ * A gambit option as a readable card. Team ploys carry their full printed text; other gambit
+ * options (a chapter tactic, a SKILL AT ARMS choice, an ability used in the Gambit step) carry
+ * the rule quote their hook supplied. Labels are "NAME (1CP)", so the cost is read from there
+ * when there is no ploy record.
+ */
+function gambitChoice(
+  ctx: Store['ctx'],
+  state: Store['state'],
+  player: PlayerId,
+  o: { id: string; label: string; sourceText?: string },
+): PloyChoice {
+  const ploys = ctx.teams.get(state.teams[player].teamId)?.ploys ?? [];
+  const ploy = ploys.find((p) => p.id === o.id);
+  if (ploy) return { id: o.id, name: ploy.name, cp: ploy.cp, text: ploy.text };
+  const m = /^(.*?)\s*\((\d+)\s*CP\)$/i.exec(o.label);
+  const name = m ? m[1]! : o.label;
+  const cp = m ? Number(m[2]) : undefined;
+  // One option per variant of a ploy (COMBAT DOCTRINE: devastator): the whole printed ploy,
+  // then the part this option picks.
+  const base = ploys.find((p) => o.id.startsWith(`${p.id}.`) || o.id.startsWith(`${p.id}:`));
+  if (base) {
+    return { id: o.id, name, cp: cp ?? base.cp, text: o.sourceText ? `${base.text}\n\nThis option: ${o.sourceText}` : base.text };
+  }
+  return { id: o.id, name, cp, text: o.sourceText ?? '' };
 }
 
 /* ------------------------------------------------------------ aiming a move */
